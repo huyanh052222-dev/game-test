@@ -129,7 +129,13 @@ export const CUSTOM_PRESETS = {
 };
 
 export function createDefaultCustomConfig() {
-  return structuredClone(CUSTOM_PRESETS.balanced);
+  return {
+    soviet: { t34_85: 0, zis3: 0, sov_mosin: 0, sov_ppsh: 0, dshk: 0 },
+    germany: { panzer_iii: 0, ger_kar98k: 0 },
+    map: 'trench',
+    deployment: 'opposing',
+    distance: 'medium',
+  };
 }
 
 function clampInt(val, min, max) {
@@ -167,12 +173,11 @@ export function validateCustomConfig(cfg) {
   const totalUnits = sovietUnits + germanUnits;
   const totalEntities = sovietEntities + germanUnits;
   const errors = [];
-  if (totalUnits <= 0) {
-    errors.push('Select at least 1 unit to start a Custom Battle.');
-  }
 
   const warnings = [];
-  if (totalEntities > 45) {
+  if (totalUnits === 0) {
+    warnings.push('Empty battlefield: 0 units configured. Use RECONFIGURE anytime to add forces.');
+  } else if (totalEntities > 45) {
     warnings.push(`High entity count (${totalEntities} units/crews) may impact performance.`);
   }
 

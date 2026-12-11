@@ -8,11 +8,11 @@ import { Camera } from './camera.js?v=24';
 import { ParticleSystem } from './particle.js';
 import { ProjectileManager } from './projectile.js?v=17';
 import { Tank } from './tank.js?v=9';
-import { HUD } from './hud.js?v=22';
+import { HUD } from './hud.js?v=26';
 import { PanzerIIITarget } from './target.js?v=20';
 import { CombatDebugOverlay } from './combat/debugMode.js';
 import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=21';
-import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=18';
+import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=26';
 import { MODULE_STATE } from './combat/armorData.js';
 import { TacticalMinimap } from './minimap.js';
 import { PersistentTrackSystem } from './trackSystem.js';
@@ -20,8 +20,14 @@ import { InfantryVoiceSystem } from './infantryVoice.js?v=11';
 import { ReinforcementManager, REINFORCEMENT_TYPE } from './reinforcements.js?v=20';
 import { InfantryCommandSystem } from './infantryCommand.js?v=11';
 import { setupSovietTrenchDefense, getDefenseForceCounts } from './trenchDefense.js?v=19';
-import { spawnCustomBattle, getCustomBattleCounts, findSelectableCustomEntityAt } from './customBattle.js?v=21';
+import { spawnCustomBattle, getCustomBattleCounts, findSelectableCustomEntityAt } from './customBattle.js?v=26';
 import { ThrowableManager } from './combat/infantryCQC.js?v=21';
+import { MenuStateManager, MENU_SCREEN, INTRO_CAROUSEL_MAPS, CAMPAIGN_MISSIONS } from './menuState.js?v=28';
+import { MenuController } from './menuController.js?v=30';
+import { SimulationSandbox } from './sandbox.js?v=28';
+import { TutorialManager } from './tutorial.js?v=28';
+import { PauseManager } from './pauseManager.js?v=28';
+import { BgmManager } from './bgmManager.js?v=30';
 
 export const CONTROL_MODE = {
   TANK_CONTROL: 'TANK_CONTROL',
@@ -110,7 +116,7 @@ export class Game {
       if (this._customBattleStarting) return;
       this._customBattleStarting = true;
       try {
-        this.setGameMode(GAME_MODE.CUSTOM_BATTLE, customCfg.map, customCfg);
+        this.startCustomBattle(customCfg);
       } finally {
         this._customBattleStarting = false;
       }
@@ -123,6 +129,12 @@ export class Game {
       this.releaseCustomPossession();
       this._syncDefenseHUD();
     };
+    this.hud.onCloseCustomBattleModal = () => {
+      if (this.appState === 'MENU') {
+        this.hud.setGameplayHudVisible(false);
+        this.menuController?.showScreen(MENU_SCREEN.MAIN_MENU);
+      }
+    };
     this.throwables = new ThrowableManager(this.particles, this.sound);
     this.customPossession = {
       mode: 'SPECTATOR',
@@ -133,6 +145,9 @@ export class Game {
     this._vWasDown = false;
     this._bindCustomBattlePossessionControls();
     this.hud.onSelectAmmo = (ammoId) => {
+      if (this.tutorial?.active && !this.tutorial.currentStep.allowedRawKeys?.includes('Digit1')) {
+        return;
+      }
       this.tank?.turret?.mainGun?.setAmmoType?.(ammoId);
     };
     this.friendlyFireEnabled = true;
@@ -150,14 +165,144 @@ export class Game {
     this.targets = [];
     this.heavyMGs = [];
     this.artilleryGuns = [];
-    this.spawnPanzerIII(2060, 1480, Math.PI * 0.78);
-    this.infantry = createPanzerIIISquad(2060, 1480);
 
     this.sprites = {};
     this.running = false;
     this.lastTime = 0;
     this.inspectionMode = false;
     this._yWasDown = false;
+
+    // Menu, Campaign, Simulation Sandbox & Intro Carousel state
+    this.appState = 'MENU'; // 'MENU' | 'PLAYING' | 'GAME_OVER' | 'VICTORY_FADING' | 'VICTORY'
+    this.activeCampaignId = null;
+    this.activeSimConfig = null;
+    this.playerPanzer = null;
+    this.menuState = new MenuStateManager();
+    this.sandbox = new SimulationSandbox();
+    this.tutorial = new TutorialManager();
+    this.pauseManager = new PauseManager();
+    this.bgm = new BgmManager();
+    this.bgm.bindAutoplayUnlock();
+    this.bgm.startOrResume();
+    this._victoryFadeTimer = 0;
+    this._victoryFadeDuration = 2.0;
+    this._victoryCurtainEl = document.getElementById('victory-fade-curtain');
+    this._carouselIndex = 0;
+    this._carouselTimer = 0;
+    this._carouselFading = false;
+
+    this.hud.onPauseButtonClick = () => {
+      if (this.appState === 'PLAYING') {
+        this.togglePause();
+      }
+    };
+
+    this.menuController = new MenuController(this.menuState, {
+      onStartCampaign: (campaignId) => this.startCampaign(campaignId),
+      onStartTutorial: () => this.startTutorial(),
+      onStartSimulation: (simCfg) => this.startSimulationSandbox(simCfg),
+      onPauseResume: () => this.resumeGame(),
+      onPauseBackToCampaign: () => this.backToCampaignSelect(),
+      onPauseOpenSettings: () => this.pauseManager.openSettings(),
+      onPauseOpenConfirmMain: () => this.pauseManager.openConfirmMainMenu(),
+      onPauseCancelConfirmMain: () => this.pauseManager.backToPauseMain(),
+      onPauseConfirmExitMain: () => {
+        this.pauseManager.reset();
+        this.returnToMainMenu();
+      },
+      isCampaignMode: () => Boolean(this.activeCampaignId),
+      getPausedModeLabel: () => {
+        if (this.activeCampaignId) return 'CAMPAIGN MODE';
+        if (this.tutorial?.active) return 'T-34-85 TUTORIAL';
+        if (this.sandbox?.active) return 'SIMULATION SANDBOX';
+        if (this.gameMode === GAME_MODE.CUSTOM_BATTLE) return 'CUSTOM BATTLE';
+        return 'PAUSED';
+      },
+      onOpenCustomBattle: () => {
+        this.hud.setGameplayHudVisible(true);
+        this.hud.openCustomBattleModal();
+      },
+      onReturnToMainMenu: () => this.returnToMainMenu(),
+      onToggleAudio: () => {
+        this.sound.init();
+        const muted = this.sound.toggleMute();
+        if (this.hud.elAudioBtn) {
+          this.hud.elAudioBtn.textContent = muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+          this.hud.elAudioBtn.classList.toggle('muted', muted);
+        }
+      },
+      onToggleBgm: () => {
+        this.bgm.toggleEnabled();
+        this._syncBgmUiControls();
+      },
+      onSetBgmVolume: (val) => {
+        this.bgm.setVolume(Math.max(0, Math.min(1, Number(val) / 100)));
+        this._syncBgmUiControls();
+      },
+      onToggleFriendlyFire: () => {
+        this.friendlyFireEnabled = !this.friendlyFireEnabled;
+        this.hud._friendlyFireEnabled = this.friendlyFireEnabled;
+        if (this.hud.elFriendlyFireBtn) {
+          this.hud.elFriendlyFireBtn.textContent = this.friendlyFireEnabled ? 'FRIENDLY FIRE: ON' : 'FRIENDLY FIRE: OFF';
+          this.hud.elFriendlyFireBtn.className = this.friendlyFireEnabled ? 'engine-btn state-running' : 'engine-btn state-idle';
+        }
+        this.projectiles.friendlyFireEnabled = this.isCombatMode() && this.friendlyFireEnabled;
+      },
+      onToggleNightMode: () => {
+        this.nightMode = !this.nightMode;
+        if (this.hud.elDayNightBtn) {
+          this.hud.elDayNightBtn.textContent = this.nightMode ? 'MODE: NIGHT' : 'MODE: DAY';
+          this.hud.elDayNightBtn.className = this.nightMode ? 'engine-btn state-starting' : 'engine-btn state-idle';
+        }
+      },
+      onSetAudioVolume: (ch, val) => {
+        this.sound.init();
+        const ratio = Math.max(0, Math.min(1, val / 100));
+        const map = {
+          engine: ['setEngineVolume', 'vol-engine', 'val-vol-engine'],
+          tracks: ['setTracksVolume', 'vol-tracks', 'val-vol-tracks'],
+          cannon: ['setCannonVolume', 'vol-cannon', 'val-vol-cannon'],
+          mg: ['setMgVolume', 'vol-mg', 'val-vol-mg'],
+          infantry: ['setInfantryVolume', 'vol-infantry', 'val-vol-infantry'],
+          reload: ['setReloadVolume', 'vol-reload', 'val-vol-reload'],
+          crew: ['setCrewVolume', 'vol-crew', 'val-vol-crew'],
+        };
+        const entry = map[ch];
+        if (entry) {
+          this.sound[entry[0]]?.(ratio);
+          const slider = document.getElementById(entry[1]);
+          const label = document.getElementById(entry[2]);
+          if (slider) slider.value = String(val);
+          if (label) label.textContent = `${val}%`;
+        }
+      },
+      getSettingsSnapshot: () => ({
+        muted: Boolean(this.sound.muted),
+        bgmEnabled: Boolean(this.bgm.enabled),
+        bgmVolume: Math.round(this.bgm.volume * 100),
+        friendlyFire: this.friendlyFireEnabled,
+        nightMode: this.nightMode,
+        volumes: {
+          engine: Number(document.getElementById('vol-engine')?.value ?? 85),
+          tracks: Number(document.getElementById('vol-tracks')?.value ?? 85),
+          cannon: Number(document.getElementById('vol-cannon')?.value ?? 95),
+          mg: Number(document.getElementById('vol-mg')?.value ?? 85),
+          infantry: Number(document.getElementById('vol-infantry')?.value ?? 85),
+          reload: Number(document.getElementById('vol-reload')?.value ?? 90),
+          crew: Number(document.getElementById('vol-crew')?.value ?? 95),
+        },
+      }),
+    });
+
+    this._bindSandboxControls();
+    this._bindBgmControls();
+    this._syncBgmUiControls();
+    document.getElementById('btn-tut-restart')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.startTutorial();
+    });
+    this.hud.setGameplayHudVisible(false);
+    this._loadCarouselMap(0);
 
     // Unlock Web Audio on first user interaction
     this.input.onFirstInteract(() => this.sound.init());
@@ -286,7 +431,7 @@ export class Game {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE) return;
+        if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE || this.pauseManager?.isPaused) return;
         if (isHudTarget(e.target)) return;
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -300,7 +445,7 @@ export class Game {
     );
 
     window.addEventListener('mousedown', (e) => {
-      if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE) return;
+      if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE || this.pauseManager?.isPaused) return;
       if (e.button !== 0 || this.infantryCommand.active || this.isModalOverlayOpen()) return;
       if (isHudTarget(e.target)) return;
       const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
@@ -319,9 +464,9 @@ export class Game {
     });
 
     window.addEventListener('keydown', (e) => {
-      if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE) return;
+      if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE || this.pauseManager?.isPaused) return;
       if (this.isModalOverlayOpen() || this.infantryCommand.active) return;
-      if (e.code === 'Escape' || e.code === 'KeyV') {
+      if (e.code === 'KeyV') {
         if (this.customPossession && this.customPossession.mode !== 'SPECTATOR') {
           this.releaseCustomPossession();
           this._syncDefenseHUD();
@@ -556,8 +701,368 @@ export class Game {
     }
   }
 
+  _bindSandboxControls() {
+    const unitSel = document.getElementById('sb-unit-select');
+    const qtySel = document.getElementById('sb-qty-select');
+    const btnSpawnTool = document.getElementById('btn-sb-tool-spawn');
+    const btnSpawnFront = document.getElementById('btn-sb-spawn-front');
+    const btnDeleteTool = document.getElementById('btn-sb-tool-delete');
+    const btnCombat = document.getElementById('btn-sb-combat');
+    const mapSel = document.getElementById('sb-map-select');
+    const btnClear = document.getElementById('btn-sb-clear');
+    const btnReset = document.getElementById('btn-sb-reset');
+
+    const syncButtons = () => {
+      if (btnSpawnTool) {
+        btnSpawnTool.className = this.sandbox.toolMode === 'SPAWN' ? 'engine-btn state-running' : 'engine-btn state-idle';
+      }
+      if (btnDeleteTool) {
+        btnDeleteTool.className = this.sandbox.toolMode === 'DELETE' ? 'engine-btn state-starting' : 'engine-btn state-idle';
+      }
+      if (btnCombat) {
+        btnCombat.textContent = this.sandbox.combatEnabled ? 'AI COMBAT: ON' : 'AI COMBAT: OFF';
+        btnCombat.className = this.sandbox.combatEnabled ? 'engine-btn state-running' : 'engine-btn state-idle';
+      }
+    };
+
+    unitSel?.addEventListener('change', (e) => {
+      this.sandbox.selectedType = e.target.value;
+    });
+    qtySel?.addEventListener('change', (e) => {
+      this.sandbox.quantity = Number(e.target.value) || 1;
+    });
+    btnSpawnTool?.addEventListener('click', () => {
+      this.sandbox.toolMode = 'SPAWN';
+      syncButtons();
+      btnSpawnTool.blur();
+    });
+    btnDeleteTool?.addEventListener('click', () => {
+      this.sandbox.toolMode = 'DELETE';
+      syncButtons();
+      btnDeleteTool.blur();
+    });
+    btnCombat?.addEventListener('click', () => {
+      this.sandbox.combatEnabled = !this.sandbox.combatEnabled;
+      for (const t of this.targets) {
+        if (t && t !== this.playerPanzer) t.combatEnabled = this.sandbox.combatEnabled;
+      }
+      for (const s of this.infantry) {
+        if (s) s.combatEnabled = this.sandbox.combatEnabled;
+      }
+      syncButtons();
+      btnCombat.blur();
+    });
+    mapSel?.addEventListener('change', (e) => {
+      if (!this.sandbox.active || !this.activeSimConfig) return;
+      this.startSimulationSandbox({
+        ...this.activeSimConfig,
+        map: e.target.value,
+      });
+      mapSel.blur();
+    });
+    btnSpawnFront?.addEventListener('click', () => {
+      if (!this.sandbox.active) return;
+      const origin = this.playerPanzer || this.tank;
+      const ang = origin ? origin.angle : -Math.PI / 2;
+      const fx = (origin ? origin.x : 1800) + Math.cos(ang) * 320;
+      const fy = (origin ? origin.y : 1800) + Math.sin(ang) * 320;
+      const n = this.sandbox.spawnAt(fx, fy, {
+        facingAngle: ang + Math.PI,
+        reinforcements: this.reinforcements,
+        targets: this.targets,
+        infantry: this.infantry,
+        heavyMGs: this.heavyMGs,
+        artilleryGuns: this.artilleryGuns,
+      });
+      this._hudNotice = `SPAWNED ${n} UNIT(S)`;
+      this._hudNoticeTimer = 1.6;
+      this._syncDefenseHUD();
+      btnSpawnFront.blur();
+    });
+    btnClear?.addEventListener('click', () => {
+      if (!this.sandbox.active) return;
+      this.targets = this.playerPanzer ? [this.playerPanzer] : [];
+      this.infantry = [];
+      this.heavyMGs = [];
+      this.artilleryGuns = [];
+      this.reinforcements.reset();
+      this.projectiles.projectiles.length = 0;
+      this._hudNotice = 'CLEARED ALL SPAWNED UNITS';
+      this._hudNoticeTimer = 1.6;
+      this._syncDefenseHUD();
+      btnClear.blur();
+    });
+    btnReset?.addEventListener('click', () => {
+      if (!this.sandbox.active || !this.activeSimConfig) return;
+      this.startSimulationSandbox(this.activeSimConfig);
+      this._hudNotice = 'SANDBOX RESET';
+      this._hudNoticeTimer = 1.6;
+      btnReset.blur();
+    });
+
+    const isHudTarget = (t) => Boolean(t && t.closest && t.closest('.hud-panel, button, input, select, .settings-gear-btn'));
+    window.addEventListener('mousedown', (e) => {
+      if (this.appState !== 'PLAYING' || !this.sandbox.active || this.pauseManager?.isPaused) return;
+      if (e.button !== 0 || this.isModalOverlayOpen() || isHudTarget(e.target)) return;
+      const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+      if (this.sandbox.toolMode === 'DELETE') {
+        const deleted = this.sandbox.deleteEntityAt(mw.x, mw.y, {
+          playerEntity: this.playerPanzer || this.tank,
+          reinforcements: this.reinforcements,
+          targets: this.targets,
+          infantry: this.infantry,
+          heavyMGs: this.heavyMGs,
+          artilleryGuns: this.artilleryGuns,
+        });
+        if (deleted) {
+          this._hudNotice = 'UNIT REMOVED';
+          this._hudNoticeTimer = 1.2;
+          this._syncDefenseHUD();
+        }
+      } else if (this.sandbox.toolMode === 'SPAWN') {
+        const origin = this.playerPanzer || this.tank;
+        const ang = origin ? Math.atan2(origin.y - mw.y, origin.x - mw.x) : Math.PI;
+        const n = this.sandbox.spawnAt(mw.x, mw.y, {
+          facingAngle: ang,
+          reinforcements: this.reinforcements,
+          targets: this.targets,
+          infantry: this.infantry,
+          heavyMGs: this.heavyMGs,
+          artilleryGuns: this.artilleryGuns,
+        });
+        this._hudNotice = `SPAWNED ${n} UNIT(S)`;
+        this._hudNoticeTimer = 1.4;
+        this._syncDefenseHUD();
+      }
+      this.input.mouseLeftDown = false;
+    });
+
+    syncButtons();
+  }
+
+  _loadCarouselMap(index) {
+    const slide = INTRO_CAROUSEL_MAPS[index % INTRO_CAROUSEL_MAPS.length];
+    this._carouselIndex = index % INTRO_CAROUSEL_MAPS.length;
+    this._carouselTimer = 0;
+    this._cleanupBattleEntities();
+    this.hasPlayerTank = false;
+    this.playerPanzer = null;
+    this.gameMode = slide.mode;
+    this.firingRangePreset = slide.preset;
+    this.environment = new BattlefieldEnvironment(slide.mode, 'AFTERNOON', slide.preset);
+    this.camera.x = slide.startX;
+    this.camera.y = slide.startY;
+    this.camera.setZoom(0.9);
+    this.menuController?.setCarouselInfo(slide.title, false);
+  }
+
+  _updateCarousel(dt) {
+    const slide = INTRO_CAROUSEL_MAPS[this._carouselIndex] || INTRO_CAROUSEL_MAPS[0];
+    this._carouselTimer += dt;
+    this.camera.x += slide.panVx * dt;
+    this.camera.y += slide.panVy * dt;
+    this.camera.clampToBounds(window.innerWidth, window.innerHeight);
+    this.environment.update(dt, null, this.particles);
+    this.particles.update(dt);
+
+    if (this._carouselTimer >= 6.4 && !this._carouselFading) {
+      this._carouselFading = true;
+      this.menuController?.setCarouselInfo(slide.title, true);
+    }
+    if (this._carouselTimer >= 7.1) {
+      this._carouselFading = false;
+      this._loadCarouselMap(this._carouselIndex + 1);
+    }
+  }
+
+  pauseGame() {
+    if (this.appState !== 'PLAYING' || this.pauseManager.isPaused) return false;
+    this.pauseManager.pause({ isCampaign: Boolean(this.activeCampaignId) });
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    this.menuController?.showScreen(MENU_SCREEN.PAUSE);
+    return true;
+  }
+
+  resumeGame() {
+    if (!this.pauseManager.isPaused) return false;
+    this.pauseManager.resume();
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    this.menuController?.hide();
+    return true;
+  }
+
+  togglePause() {
+    if (this.appState !== 'PLAYING') return null;
+    const outcome = this.pauseManager.toggle({ isCampaign: Boolean(this.activeCampaignId) });
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    if (outcome === 'PAUSED' || outcome === 'BACK_TO_PAUSE') {
+      this.menuController?.showScreen(MENU_SCREEN.PAUSE);
+    } else if (outcome === 'RESUMED') {
+      this.menuController?.hide();
+    }
+    return outcome;
+  }
+
+  backToCampaignSelect() {
+    this.pauseManager.reset();
+    this.returnToMainMenu();
+    this.menuController?.showScreen(MENU_SCREEN.CAMPAIGN_SELECT);
+  }
+
+  _setVictoryCurtain(active) {
+    if (this._victoryCurtainEl) {
+      this._victoryCurtainEl.classList.toggle('active', Boolean(active));
+    }
+  }
+
+  _bindBgmControls() {
+    const btn = document.getElementById('btn-bgm-toggle');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        this.bgm.toggleEnabled();
+        this._syncBgmUiControls();
+        btn.blur();
+      });
+    }
+    const slider = document.getElementById('vol-bgm');
+    if (slider) {
+      slider.addEventListener('input', (e) => {
+        this.bgm.setVolume(Math.max(0, Math.min(1, Number(e.target.value) / 100)));
+        this._syncBgmUiControls();
+      });
+    }
+  }
+
+  _syncBgmUiControls() {
+    const enabled = Boolean(this.bgm.enabled);
+    const pct = Math.round(this.bgm.volume * 100);
+    const btn = document.getElementById('btn-bgm-toggle');
+    if (btn) {
+      btn.textContent = enabled ? 'BGM: ON' : 'BGM: OFF';
+      btn.classList.toggle('muted', !enabled);
+    }
+    const slider = document.getElementById('vol-bgm');
+    if (slider) slider.value = String(pct);
+    const label = document.getElementById('val-vol-bgm');
+    if (label) label.textContent = `${pct}%`;
+  }
+
+  startCampaign(campaignId) {
+    const mission = CAMPAIGN_MISSIONS.find((m) => m.id === campaignId);
+    if (!mission) return;
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.bgm.fadeOutAndStop(700);
+    this.appState = 'PLAYING';
+    this.sandbox.active = false;
+    this.tutorial.cleanup();
+    this.hud.updateTutorialHud(null);
+    this.activeCampaignId = campaignId;
+    this.playerPanzer = null;
+    this.menuController?.hide();
+    this.hud.setGameplayHudVisible(true);
+    this.setGameMode(mission.mode, mission.preset);
+    this._hudNotice = `${mission.code}: ${mission.title}`;
+    this._hudNoticeTimer = 3.2;
+  }
+
+  startTutorial() {
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.bgm.fadeOutAndStop(700);
+    this.appState = 'PLAYING';
+    this.sandbox.active = false;
+    this.activeCampaignId = null;
+    this.playerPanzer = null;
+    this.menuController?.hide();
+    this.hud.setGameplayHudVisible(true);
+    this.setGameMode(GAME_MODE.SIMULATION, 'simulation', null, { skipDefaultEnemies: true });
+    this.tutorial.init(this.tank);
+    this.hud.updateTutorialHud(this.tutorial.getHudSnapshot(this.tank));
+  }
+
+  startSimulationSandbox({ faction = 'ussr', vehicleId = 't34_85', map = 'simulation' } = {}) {
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.bgm.fadeOutAndStop(700);
+    this.appState = 'PLAYING';
+    this.activeCampaignId = null;
+    this.activeSimConfig = { faction, vehicleId, map };
+    this.sandbox.active = true;
+    this.sandbox.mapPreset = map;
+    this.menuController?.hide();
+    this.hud.setGameplayHudVisible(true);
+
+    const mapSel = document.getElementById('sb-map-select');
+    if (mapSel) mapSel.value = map;
+
+    this.setGameMode(GAME_MODE.SIMULATION, map, null, { skipDefaultEnemies: true });
+
+    if (faction === 'germany' && vehicleId === 'panzer_iii') {
+      this.hasPlayerTank = false;
+      const pz = new PanzerIIITarget(this.environment.spawn.x, this.environment.spawn.y, this.environment.spawn.angle, {
+        combatEnabled: true,
+      });
+      pz.isPlayerPossessed = true;
+      this.playerPanzer = pz;
+      this.targets.push(pz);
+      this.camera.x = pz.x;
+      this.camera.y = pz.y;
+    } else {
+      this.playerPanzer = null;
+    }
+
+    this._syncDefenseHUD();
+    this._hudNotice = `SIMULATION SANDBOX • ${vehicleId.toUpperCase()}`;
+    this._hudNoticeTimer = 2.6;
+  }
+
+  startCustomBattle(customCfg) {
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.bgm.fadeOutAndStop(700);
+    this.appState = 'PLAYING';
+    this.sandbox.active = false;
+    this.activeCampaignId = null;
+    this.playerPanzer = null;
+    this.menuController?.hide();
+    this.hud.setGameplayHudVisible(true);
+    this.setGameMode(GAME_MODE.CUSTOM_BATTLE, customCfg.map, customCfg);
+  }
+
+  returnToMainMenu() {
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.appState = 'MENU';
+    this.sandbox.active = false;
+    this.tutorial?.cleanup();
+    this.hud.updateTutorialHud(null);
+    this.activeCampaignId = null;
+    this.playerPanzer = null;
+    this._cleanupBattleEntities();
+    this.sound.resetEngineImmediate?.();
+    this.sound.stopAllReloadSounds?.();
+    this.hud.updateSandboxStatus(false, 0);
+    this.hud.updateDefenseStatus(false, null);
+    this.hud.updateCustomBattleStatus(false, null);
+    this.hud.setGameplayHudVisible(false);
+    this._loadCarouselMap(0);
+    this.menuController?.showScreen(MENU_SCREEN.MAIN_MENU);
+    this.bgm.startOrResume();
+  }
+
   _cleanupBattleEntities() {
     this.releaseCustomPossession();
+    this.tutorial?.cleanup();
+    this.hud?.updateTutorialHud?.(null);
     this.projectiles.projectiles.length = 0;
     this.throwables?.reset();
     this.particles.reset();
@@ -575,7 +1080,7 @@ export class Game {
     this.camera.setZoom(1.0);
   }
 
-  setGameMode(mode, preset = 'trench', customConfig = null) {
+  setGameMode(mode, preset = 'trench', customConfig = null, options = {}) {
     if (mode === GAME_MODE.SOVIET_TRENCH_DEFENSE) {
       this.gameMode = GAME_MODE.SOVIET_TRENCH_DEFENSE;
     } else if (mode === GAME_MODE.CUSTOM_BATTLE) {
@@ -587,10 +1092,17 @@ export class Game {
     }
     this.firingRangePreset = ['natural', 'simulation'].includes(preset) ? preset : 'trench';
     this._cleanupBattleEntities();
+    this.playerPanzer = null;
     this.projectiles.friendlyFireEnabled =
-      this.isCombatMode() && this.friendlyFireEnabled;
-    this.particles.windEnabled = this.isCombatMode() && this.firingRangePreset !== 'simulation';
-    this.environment = new BattlefieldEnvironment(this.gameMode, 'AFTERNOON', this.firingRangePreset || 'trench');
+      (this.isCombatMode() || this.sandbox.active) && this.friendlyFireEnabled;
+    this.particles.windEnabled =
+      (this.isCombatMode() || this.sandbox.active) && this.firingRangePreset !== 'simulation';
+    this.environment = new BattlefieldEnvironment(
+      this.gameMode,
+      'AFTERNOON',
+      this.firingRangePreset || 'trench',
+      { allowCombatTerrain: Boolean(this.sandbox?.active) }
+    );
     this.minimap.resetVisibility();
 
     // Reset player tank & camera without spawning a duplicate game loop or resetting audio settings
@@ -646,7 +1158,7 @@ export class Game {
       this.camera.clampToBounds(window.innerWidth, window.innerHeight);
       this.camera.spectatorAnchorX = this.camera.x;
       this.camera.spectatorAnchorY = this.camera.y;
-    } else {
+    } else if (!options.skipDefaultEnemies) {
       this.spawnPanzerIII(
         this.environment.targetSpawn.x,
         this.environment.targetSpawn.y,
@@ -661,6 +1173,17 @@ export class Game {
   }
 
   _syncDefenseHUD() {
+    if (this.sandbox?.active) {
+      const spawnedCount =
+        this.targets.filter((t) => t && t !== this.playerPanzer).length +
+        this.reinforcements.friendlyTanks.length +
+        this.infantry.filter((s) => s && !s.isArtilleryCrew && !s.isHmgOperator).length +
+        this.artilleryGuns.length +
+        this.heavyMGs.length;
+      this.hud.updateSandboxStatus(true, spawnedCount);
+    } else {
+      this.hud.updateSandboxStatus(false, 0);
+    }
     if (this.gameMode === GAME_MODE.SOVIET_TRENCH_DEFENSE) {
       this.hud.updateCustomBattleStatus(false, null);
       const counts = getDefenseForceCounts({
@@ -750,43 +1273,45 @@ export class Game {
   }
 
   _update(dt) {
-    // Hold-to-inspect X-Ray (Y): active only while KeyY is held down
-    this.inspectionMode = this.input.isDown('KeyY');
-    this.debugOverlay.updateInput(this.input);
-
-    // Toggle tactical minimap (M)
-    const mDown = this.input.isDown('KeyM');
-    if (mDown && !this._mWasDown) {
-      const panel = document.getElementById('minimap-panel');
-      const toggleBtn = document.getElementById('btn-minimap-toggle');
-      const nextVis = !this.minimap.visible;
-      this.minimap.setVisible(nextVis);
-      if (panel) panel.classList.toggle('collapsed', !nextVis);
-      if (toggleBtn) toggleBtn.textContent = nextVis ? '_' : '+';
+    if (this.appState === 'MENU') {
+      this._updateCarousel(dt);
+      return;
     }
-    this._mWasDown = mDown;
-
-    // Toggle Reinforcement Request Menu (T) and close on ESC (Firing Range Mode only)
-    const tDown = this.input.isDown('KeyT');
-    if (tDown && !this._tWasDown && this.isCombatMode()) {
-      if (this.reinforcementMenuOpen) {
-        this._closeReinforcementMenu();
-      } else {
-        this._openReinforcementMenu();
+    if (this.appState === 'VICTORY_FADING') {
+      this._victoryFadeTimer += dt;
+      this.particles.update(dt);
+      if (this._victoryFadeTimer >= this._victoryFadeDuration) {
+        // PHASE 3: Stop engine & battlefield ambient audio cleanly
+        this.sound.resetEngineImmediate?.();
+        this.sound.stopAllReloadSounds?.();
+        if (this.tank) {
+          this.tank.throttle = 0;
+          this.tank.speed = 0;
+        }
+        // PHASE 4: Resume global BGM and show Campaign Victory Screen
+        this.appState = 'VICTORY';
+        this.bgm.startOrResume();
+        this.menuController?.showCampaignVictory(this.activeCampaignId);
       }
+      return;
     }
-    this._tWasDown = tDown;
-
-    // Toggle Infantry Command Mode (C)
-    const cDown = this.input.isDown('KeyC');
-    if (cDown && !this._cWasDown) {
-      this.infantryCommand.toggleMode();
-      this._syncInfantryCommandUI();
+    if (this.appState === 'GAME_OVER' || this.appState === 'VICTORY') {
+      this.particles.update(dt);
+      return;
     }
-    this._cWasDown = cDown;
 
     const escDown = this.input.isDown('Escape');
-    if (escDown && !this._escWasDown) {
+    const escFresh = escDown && !this._escWasDown;
+    this._escWasDown = escDown;
+
+    if (this.pauseManager.isPaused) {
+      if (escFresh) {
+        this.togglePause();
+      }
+      return;
+    }
+
+    if (escFresh) {
       if (this.reinforcementMenuOpen) {
         this._closeReinforcementMenu();
       } else if (this.infantryCommand.active) {
@@ -801,9 +1326,48 @@ export class Game {
       } else if (this.gameMode === GAME_MODE.CUSTOM_BATTLE && this.customPossession.mode !== 'SPECTATOR') {
         this.releaseCustomPossession();
         this._syncDefenseHUD();
+      } else if (!this.isModalOverlayOpen()) {
+        this.togglePause();
+        return;
       }
     }
-    this._escWasDown = escDown;
+
+    // Hold-to-inspect X-Ray (Y): gated during Tutorial
+    const tutActive = Boolean(this.tutorial?.active);
+    const effectiveInput = tutActive ? this.tutorial.getGatedInput(this.input) : this.input;
+    this.inspectionMode = effectiveInput.isDown('KeyY');
+    this.debugOverlay.updateInput(effectiveInput);
+
+    // Toggle tactical minimap (M) - disabled during Tutorial
+    const mDown = !tutActive && this.input.isDown('KeyM');
+    if (mDown && !this._mWasDown) {
+      const panel = document.getElementById('minimap-panel');
+      const toggleBtn = document.getElementById('btn-minimap-toggle');
+      const nextVis = !this.minimap.visible;
+      this.minimap.setVisible(nextVis);
+      if (panel) panel.classList.toggle('collapsed', !nextVis);
+      if (toggleBtn) toggleBtn.textContent = nextVis ? '_' : '+';
+    }
+    this._mWasDown = mDown;
+
+    // Toggle Reinforcement Request Menu (T) and close on ESC (Firing Range Mode only)
+    const tDown = !tutActive && this.input.isDown('KeyT');
+    if (tDown && !this._tWasDown && this.isCombatMode()) {
+      if (this.reinforcementMenuOpen) {
+        this._closeReinforcementMenu();
+      } else {
+        this._openReinforcementMenu();
+      }
+    }
+    this._tWasDown = tDown;
+
+    // Toggle Infantry Command Mode (C) - disabled during Tutorial
+    const cDown = !tutActive && this.input.isDown('KeyC');
+    if (cDown && !this._cWasDown) {
+      this.infantryCommand.toggleMode();
+      this._syncInfantryCommandUI();
+    }
+    this._cWasDown = cDown;
 
     if (this._hudNoticeTimer > 0) {
       this._hudNoticeTimer = Math.max(0, this._hudNoticeTimer - dt);
@@ -811,7 +1375,7 @@ export class Game {
     }
 
     // Handle G-key return-to-tank command while in INFANTRY_CONTROL (only when player tank exists)
-    if (this.controlMode === CONTROL_MODE.INFANTRY_CONTROL && this.hasPlayerTank) {
+    if (this.controlMode === CONTROL_MODE.INFANTRY_CONTROL && this.hasPlayerTank && !tutActive) {
       const gDown = this.input.isDown('KeyG');
       if (gDown && !this._gInfWasDown && this.controlledSoldier && this.controlledSoldier.combatCapable) {
         const res = this.tank.bailout.requestReentry(
@@ -839,7 +1403,7 @@ export class Game {
     const modalOpen = this.isModalOverlayOpen();
     const tankInput =
       this.controlMode === CONTROL_MODE.TANK_CONTROL && !modalOpen
-        ? this.input
+        ? effectiveInput
         : NULL_INPUT;
     // Return to SPECTATOR on KeyV in CUSTOM_BATTLE, or auto-return if possessed unit dies/is destroyed
     const vDown = this.input.isDown('KeyV');
@@ -866,7 +1430,7 @@ export class Game {
     }
 
     const allEnemyAndAllied = [...this.targets, ...this.reinforcements.friendlyTanks];
-    const isCombatRange = this.isCombatMode();
+    const isCombatRange = this.isCombatMode() || (this.sandbox.active && this.sandbox.combatEnabled);
     if (this.hasPlayerTank) {
       this.tank.update(dt, tankInput, allEnemyAndAllied, this.infantry, this.environment);
       this.environment.update(dt, this.tank, this.particles);
@@ -879,6 +1443,8 @@ export class Game {
         15 * CONFIG.TANK.SCALE,
         isCombatRange
       );
+    } else if (this.playerPanzer) {
+      this.environment.update(dt, this.playerPanzer, this.particles);
     } else {
       this.environment.update(dt, null, this.particles);
       if (
@@ -894,10 +1460,10 @@ export class Game {
         this.camera.updateSpectator(modalOpen ? NULL_INPUT : this.input, dt, window.innerWidth, window.innerHeight);
       }
     }
-    if (isCombatRange) {
+    if (isCombatRange || this.sandbox.active) {
       this.reinforcements.update(dt, {
         playerTank: this.hasPlayerTank ? this.tank : null,
-        playerInput: this.gameMode === GAME_MODE.CUSTOM_BATTLE && !modalOpen ? this.input : null,
+        playerInput: (this.gameMode === GAME_MODE.CUSTOM_BATTLE || this.sandbox.active) && !modalOpen ? this.input : null,
         targets: this.targets,
         infantry: this.infantry,
         environment: this.environment,
@@ -927,7 +1493,7 @@ export class Game {
       this.hasPlayerTank ? this.tank : null,
       this.reinforcements.friendlyTanks
     );
-    const targetCombatCtx = isCombatRange
+    const targetCombatCtx = isCombatRange || Boolean(this.playerPanzer)
       ? {
           playerTank: this.hasPlayerTank ? this.tank : null,
           friendlyTanks: this.reinforcements.friendlyTanks,
@@ -936,7 +1502,7 @@ export class Game {
           projectiles: this.projectiles,
           sound: this.sound,
           voiceSystem: this.infantryVoice,
-          playerInput: this.gameMode === GAME_MODE.CUSTOM_BATTLE && !modalOpen ? this.input : null,
+          playerInput: (this.gameMode === GAME_MODE.CUSTOM_BATTLE || Boolean(this.playerPanzer)) && !modalOpen ? this.input : null,
         }
       : null;
     for (const target of this.targets) {
@@ -1089,6 +1655,8 @@ export class Game {
       } else {
         this.camera.update(this.tank.x, this.tank.y, dt);
       }
+    } else if (this.playerPanzer) {
+      this.camera.update(this.playerPanzer.x, this.playerPanzer.y, dt);
     }
     const activeHudTank =
       this.gameMode === GAME_MODE.CUSTOM_BATTLE &&
@@ -1099,11 +1667,64 @@ export class Game {
     this.hud.update(activeHudTank, CONFIG.WORLD.CELL_SIZE, this.inspectionMode, {
       gameMode: this.gameMode,
       customPossession: this.customPossession,
+      playerPanzer: this.playerPanzer,
       controlMode: this.controlMode,
       controlledSoldier: this.controlledSoldier,
       controlledCrewRole: this.controlledCrewRole,
       notice: this._hudNotice,
     });
+
+    // Interactive Tutorial progression & completion check
+    if (this.tutorial?.active && this.appState === 'PLAYING') {
+      this.tutorial.update(dt, this.tank, this.input, {
+        targets: this.targets,
+        infantry: this.infantry,
+        inspectionMode: this.inspectionMode,
+      });
+      this.hud.updateTutorialHud(this.tutorial.getHudSnapshot(this.tank));
+      if (this.tutorial.currentStep.id === 'STEP_13_COMPLETION') {
+        this.appState = 'VICTORY';
+        this.hud.updateTutorialHud(null);
+        this.hud.setGameplayHudVisible(false);
+        this.menuController?.showScreen(MENU_SCREEN.TUTORIAL_COMPLETION);
+        return;
+      }
+    }
+
+    // Campaign Win / Loss Evaluation
+    if (this.activeCampaignId && this.appState === 'PLAYING') {
+      const playerDead = Boolean(
+        this.tank?.damageSystem?.vehicleDestroyed ||
+        this.tank?.vehicleState === 'BURNT_OUT' ||
+        this.tank?.damageSystem?.vehicleAbandoned
+      );
+      if (playerDead) {
+        this.appState = 'GAME_OVER';
+        this.hud.setGameplayHudVisible(false);
+        this.menuController?.showGameOver(
+          this.tank?.damageSystem?.vehicleAbandoned
+            ? 'Kíp lái đã rời bỏ xe tăng T-34-85 — Nhiệm vụ thất bại.'
+            : 'Xe tăng T-34-85 đã bị tiêu diệt — Nhiệm vụ thất bại.'
+        );
+        return;
+      }
+      const aliveEnemyTanks = this.targets.filter(
+        (t) => t && t.faction !== 'soviet' && !t.destroyed && !t.damageSystem?.vehicleDestroyed && t.vehicleState !== 'BURNT_OUT'
+      ).length;
+      const aliveEnemyInf = this.infantry.filter(
+        (s) => s && s.alive && s.faction !== 'soviet'
+      ).length;
+      if (aliveEnemyTanks === 0 && aliveEnemyInf === 0) {
+        // PHASE 1 & 2: Lock gameplay input, stop mission progression, fade screen to black over 2000ms
+        this.menuState.completeCampaign(this.activeCampaignId);
+        this.appState = 'VICTORY_FADING';
+        this._victoryFadeTimer = 0;
+        this.input.keysDown.clear();
+        this.input.mouseLeftDown = false;
+        this.hud.setGameplayHudVisible(false);
+        this._setVictoryCurtain(true);
+      }
+    }
   }
 
   _render() {
@@ -1121,7 +1742,7 @@ export class Game {
     // Apply camera transform
     this.camera.applyTransform(ctx, vw, vh);
 
-    const isFiringRange = this.isCombatMode();
+    const isFiringRange = this.isCombatMode() || (this.gameMode === GAME_MODE.SIMULATION && this.environment.firingRangePreset !== 'simulation');
     const lighting = isFiringRange ? this.environment.lighting : null;
     const viewBounds = {
       minX: this.camera.x - vw * 0.56,
@@ -1223,6 +1844,9 @@ export class Game {
     if (this.hasPlayerTank) {
       this.tank.render(ctx, this.sprites, this.inspectionMode, lighting);
     }
+    if (this.tutorial?.active && this.appState === 'PLAYING') {
+      this.tutorial.renderWorld(ctx, this.tank);
+    }
 
     // 5. Overhead dugout roofs, tall standing vegetation & canopies (above vehicles/infantry) + 6. Effects
     this.environment.renderOverhead(ctx, viewBounds);
@@ -1259,6 +1883,10 @@ export class Game {
     }
 
     ctx.restore();
+
+    if (this.tutorial?.active && this.appState === 'PLAYING') {
+      this.tutorial.renderScreenOverlay(ctx, this.dpr, vw, vh, this.camera);
+    }
 
     // 7. Atmospheric color grading & subtle distance haze (Firing Range Mode only)
     if (isFiringRange && lighting && !this.nightMode) {

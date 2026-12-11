@@ -7,7 +7,7 @@ import {
   CUSTOM_PRESETS,
   createDefaultCustomConfig,
   validateCustomConfig,
-} from './customBattle.js?v=21';
+} from './customBattle.js?v=26';
 
 function toCompassDeg(rad) {
   // Convert Canvas angle (0 = East, -PI/2 = North) to standard 0-359° North=0°
@@ -206,6 +206,17 @@ export class HUD {
     this.elEmpCrew = document.getElementById('hud-emp-crew');
     this.elEmpHp = document.getElementById('hud-emp-hp');
     this.elEmpControls = document.getElementById('hud-emp-controls');
+    this.elSandboxPanel = document.getElementById('hud-sandbox-panel');
+    this.elSbEntityCount = document.getElementById('sb-entity-count');
+    this.elTutPanel = document.getElementById('hud-tutorial-panel');
+    this.elTutTitle = document.getElementById('tut-step-title');
+    this.elTutBadge = document.getElementById('tut-step-badge');
+    this.elTutInstruction = document.getElementById('tut-instruction');
+    this.elTutKeys = document.getElementById('tut-keys');
+    this.elTutObjective = document.getElementById('tut-objective');
+    this.elTutExtra = document.getElementById('tut-extra-box');
+    this.elTutBar = document.getElementById('tut-progress-bar');
+    this.elTutStatus = document.getElementById('tut-status-txt');
     this.elDefensePanel = document.getElementById('hud-defense-panel');
     this.elDefSovTanks = document.getElementById('def-sov-tanks');
     this.elDefSovInf = document.getElementById('def-sov-inf');
@@ -318,9 +329,16 @@ export class HUD {
     this.elSettingsToggle = document.getElementById('btn-settings-toggle');
     this.elSettingsClose = document.getElementById('btn-settings-close');
     this.elSettingsDrawer = document.getElementById('settings-drawer');
+    this.onPauseButtonClick = null;
 
     if (this.elSettingsToggle && this.elSettingsDrawer) {
-      this.elSettingsToggle.addEventListener('click', () => {
+      this.elSettingsToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.onPauseButtonClick) {
+          this.onPauseButtonClick();
+          this.elSettingsToggle.blur();
+          return;
+        }
         const isHidden = this.elSettingsDrawer.classList.toggle('hidden');
         this.elSettingsToggle.classList.toggle('active', !isHidden);
         this.elSettingsToggle.blur();
@@ -368,16 +386,86 @@ export class HUD {
     }, 3000);
   }
 
+  setGameplayHudVisible(visible) {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('menu-active', !visible);
+    }
+  }
+
+  updateSandboxStatus(visible, count = 0) {
+    if (!this.elSandboxPanel) return;
+    this.elSandboxPanel.classList.toggle('hidden', !visible);
+    if (visible && this.elSbEntityCount) {
+      this.elSbEntityCount.textContent = `UNITS: ${count}`;
+    }
+  }
+
+  updateTutorialHud(tut) {
+    const mm = document.getElementById('minimap-panel');
+    if (mm) mm.classList.toggle('hidden', Boolean(tut));
+    if (!this.elTutPanel) return;
+    if (!tut) {
+      this.elTutPanel.classList.add('hidden');
+      return;
+    }
+    this.elTutPanel.classList.remove('hidden');
+    if (this.elTutTitle) this.elTutTitle.textContent = tut.title;
+    if (this.elTutBadge) this.elTutBadge.textContent = `${tut.stepNumber} / ${tut.totalSteps}`;
+    if (this.elTutInstruction) this.elTutInstruction.textContent = tut.instruction;
+    if (this.elTutKeys) {
+      const kSig = tut.keys.join('|');
+      if (this._lastTutKeysSig !== kSig) {
+        this._lastTutKeysSig = kSig;
+        this.elTutKeys.innerHTML = tut.keys.map((k) => `<kbd class="tut-kbd">${k}</kbd>`).join('');
+      }
+    }
+    if (this.elTutObjective) {
+      this.elTutObjective.textContent = tut.objective;
+      this.elTutObjective.style.borderColor = tut.completed ? 'rgba(136, 224, 112, 0.8)' : 'rgba(245, 200, 66, 0.55)';
+      this.elTutObjective.style.color = tut.completed ? '#a6f08c' : '#f5c842';
+    }
+    if (this.elTutExtra) {
+      let extraHtml = '';
+      if (tut.extraNote) {
+        extraHtml += `<div style="color:#a6f08c;font-weight:700;">● ${tut.extraNote}</div>`;
+      }
+      if (tut.ammoGuide) {
+        extraHtml += tut.ammoGuide
+          .map((a) => `<div><strong>[${a.key}] ${a.name}:</strong> ${a.desc}</div>`)
+          .join('');
+      }
+      if (tut.damageGuide) {
+        extraHtml += `<div style="color:#ffd27d;font-weight:700;">${tut.damageGuide}</div>`;
+      }
+      this.elTutExtra.classList.toggle('hidden', !extraHtml);
+      if (extraHtml && this._lastTutExtraHtml !== extraHtml) {
+        this._lastTutExtraHtml = extraHtml;
+        this.elTutExtra.innerHTML = extraHtml;
+      }
+    }
+    if (this.elTutBar) {
+      this.elTutBar.style.width = `${tut.progressPct}%`;
+      this.elTutBar.style.background = tut.completed ? '#88e070' : '#f5c842';
+    }
+    if (this.elTutStatus) {
+      this.elTutStatus.textContent = tut.completed ? 'COMPLETED ✓' : 'IN PROGRESS';
+      this.elTutStatus.style.color = tut.completed ? '#a6f08c' : '#9eb08d';
+    }
+  }
+
   update(tank, cellSize, inspectionMode = false, controlCtx = null) {
     const isCustomBattle = Boolean(controlCtx && controlCtx.gameMode === 'custom_battle');
     const customPoss = isCustomBattle && controlCtx.customPossession ? controlCtx.customPossession : null;
+    const panzerPlayer = controlCtx && controlCtx.playerPanzer ? controlCtx.playerPanzer : null;
     const contextKind = isCustomBattle
       ? (customPoss && customPoss.mode !== 'SPECTATOR' && customPoss.entity ? customPoss.kind : 'SPECTATOR')
-      : (controlCtx && controlCtx.controlMode === 'INFANTRY_CONTROL' && controlCtx.controlledSoldier ? 'INFANTRY' : 'T34_85');
+      : (panzerPlayer
+          ? 'PANZER_PLAYER'
+          : (controlCtx && controlCtx.controlMode === 'INFANTRY_CONTROL' && controlCtx.controlledSoldier ? 'INFANTRY' : 'T34_85'));
 
     const showTankHud = contextKind === 'T34_85' || contextKind === 'PANZER_III';
     const showInfantryHud = contextKind === 'INFANTRY';
-    const showEmplacementHud = contextKind === 'ZIS3' || contextKind === 'DSHK';
+    const showEmplacementHud = contextKind === 'ZIS3' || contextKind === 'DSHK' || contextKind === 'PANZER_PLAYER';
 
     if (this.elCrewPanel) this.elCrewPanel.classList.toggle('hidden', !showTankHud);
     if (this.elTankBottomLeft) this.elTankBottomLeft.classList.toggle('hidden', !showTankHud);
@@ -483,11 +571,13 @@ export class HUD {
     }
 
     if (this.elEmplacementPanel) {
-      const emp = showEmplacementHud && customPoss ? customPoss.entity : null;
+      const emp = contextKind === 'PANZER_PLAYER'
+        ? panzerPlayer
+        : (showEmplacementHud && customPoss ? customPoss.entity : null);
       const isEmp = Boolean(showEmplacementHud && emp);
       this.elEmplacementPanel.classList.toggle('hidden', !isEmp);
       if (isEmp) {
-        this._updateEmplacementHud(customPoss.kind, emp);
+        this._updateEmplacementHud(contextKind, emp);
       }
     }
 
@@ -786,6 +876,29 @@ export class HUD {
       }
       if (this.elEmpHp) this.elEmpHp.textContent = `HP: ${Math.max(0, Math.round(emp.hp || 140))}`;
       if (this.elEmpControls) this.elEmpControls.textContent = 'A/D AIM • SPACE FIRE BURST • V/ESC SPECTATOR';
+    } else if (kind === 'PANZER_PLAYER') {
+      if (this.elEmpTitle) this.elEmpTitle.textContent = 'PANZER III AUSF. L (5 CM KWK 39)';
+      const sel = emp.selectedAmmoId || 'PZGR39_50';
+      const cnt = sel === 'PZGR40_50' ? (emp.apcrAmmo || 0) : (sel === 'SPRGR38_50' ? (emp.heAmmo || 0) : (emp.apAmmo || 0));
+      if (this.elEmpWeapon) this.elEmpWeapon.textContent = `SHELL: ${sel} (${cnt})`;
+      if (this.elEmpAmmo) {
+        this.elEmpAmmo.textContent = `AP:${emp.apAmmo || 0} • APCR:${emp.apcrAmmo || 0} • HE:${emp.heAmmo || 0}`;
+      }
+      if (this.elEmpState) {
+        if (emp.destroyed) {
+          this.elEmpState.textContent = 'DESTROYED';
+          this.elEmpState.className = 'badge badge-danger';
+        } else if (emp.reloadTimer > 0) {
+          this.elEmpState.textContent = `RELOAD ${emp.reloadTimer.toFixed(1)}s`;
+          this.elEmpState.className = 'badge badge-warn';
+        } else {
+          this.elEmpState.textContent = 'READY';
+          this.elEmpState.className = 'badge badge-ok';
+        }
+      }
+      if (this.elEmpCrew) this.elEmpCrew.textContent = `MG 34: ${emp.mgAmmo ?? 0}`;
+      if (this.elEmpHp) this.elEmpHp.textContent = `HP: ${Math.max(0, Math.round(emp.hp || 0))}`;
+      if (this.elEmpControls) this.elEmpControls.textContent = 'WASD DRIVE • Q/E TURRET • 1-3 SHELLS • SPACE FIRE • Z MG';
     }
   }
 
@@ -871,6 +984,7 @@ export class HUD {
     this.onStartCustomBattle = null;
     this.onReconfigureCustomBattle = null;
     this.onReturnToSpectator = null;
+    this.onCloseCustomBattleModal = null;
 
     this.elCustomModal = document.getElementById('custom-battle-modal');
     this.elCustomClose = document.getElementById('btn-cb-close');
@@ -899,6 +1013,7 @@ export class HUD {
 
     this.elCustomClose?.addEventListener('click', () => {
       this.elCustomModal?.classList.add('hidden');
+      this.onCloseCustomBattleModal?.();
     });
 
     this.elCustomReconfig?.addEventListener('click', () => {

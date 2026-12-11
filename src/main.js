@@ -1,7 +1,7 @@
 /**
  * Entry point for the T-34-85 Top-Down Tank Simulator.
  */
-import { Game } from './game.js?v=25';
+import { Game } from './game.js?v=29';
 
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas');

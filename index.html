@@ -4,15 +4,46 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>T-34-85 Top-Down Tank Simulator</title>
-  <link rel="stylesheet" href="./style.css?v=10" />
+  <link rel="stylesheet" href="./style.css?v=30" />
 </head>
-<body>
+<body class="menu-active">
   <canvas id="game-canvas"></canvas>
+  <div id="victory-fade-curtain" class="victory-fade-curtain" aria-hidden="true"></div>
+
+  <!-- WWII Soviet Military PC Game Main Menu / Submenus / Game Over / Victory -->
+  <div id="game-menu-root" class="game-menu-root" role="dialog" aria-label="Game Menu">
+    <div id="menu-carousel-fade" class="menu-carousel-fade"></div>
+    <div class="menu-vignette"></div>
+    <div id="menu-carousel-badge" class="menu-carousel-badge">
+      <span class="carousel-dot"></span>
+      <span id="menu-carousel-label">CHIẾN TRƯỜNG CHIẾN HÀO — TRENCH SECTOR</span>
+    </div>
+    <div id="menu-screen-content" class="menu-screen-content"></div>
+  </div>
 
   <!-- Military HUD Overlay -->
   <div class="hud-overlay">
-    <!-- Top-Right: Compact Settings Gear Toggle & Collapsible Tabbed Settings Panel -->
-    <button id="btn-settings-toggle" class="settings-gear-btn" type="button" title="Settings" aria-label="Settings">⚙</button>
+    <!-- Upper-Left: Interactive Tutorial Popup (visible only in Tutorial Mode) -->
+    <section id="hud-tutorial-panel" class="hud-panel hud-tutorial-panel hidden" aria-label="T-34-85 Tutorial">
+      <div class="panel-header" style="margin-bottom: 6px;">
+        <span class="panel-title" id="tut-step-title" style="color: #f5c842;">STEP 01: TURRET ROTATION</span>
+        <span class="badge badge-warn" id="tut-step-badge">1 / 13</span>
+      </div>
+      <div id="tut-instruction" style="font-size: 11px; line-height: 1.45; color: #e2ebd4; margin-bottom: 8px;"></div>
+      <div id="tut-keys" style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px;"></div>
+      <div id="tut-objective" style="font-size: 10.5px; font-weight: 700; color: #f5c842; padding: 5px 8px; border-radius: 3px; background: rgba(245, 200, 66, 0.1); border: 1px dashed rgba(245, 200, 66, 0.55); margin-bottom: 7px;"></div>
+      <div id="tut-extra-box" class="hidden" style="font-size: 10px; line-height: 1.4; color: #c7d4b8; padding: 6px 8px; border-radius: 3px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(169, 204, 137, 0.28); margin-bottom: 7px;"></div>
+      <div class="bar-track" style="height: 5px; margin-bottom: 6px;">
+        <div class="bar-fill" id="tut-progress-bar" style="width: 0%; background: #f5c842;"></div>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; color: #9eb08d;">
+        <span id="tut-status-txt">IN PROGRESS</span>
+        <button id="btn-tut-restart" class="engine-btn state-idle" type="button" style="padding: 2px 8px; font-size: 9.5px;">RESTART</button>
+      </div>
+    </section>
+
+    <!-- Top-Right: Pause / Settings Gear Toggle -->
+    <button id="btn-settings-toggle" class="settings-gear-btn" type="button" title="Pause / Settings [ESC]" aria-label="Pause Menu">⚙</button>
 
     <section id="settings-drawer" class="hud-panel hud-settings-drawer hidden" aria-label="Settings">
       <header class="settings-header">
@@ -35,7 +66,16 @@
               <span class="stat-label">MASTER AUDIO</span>
               <button id="btn-audio" class="audio-btn" type="button">AUDIO: ON</button>
             </div>
+            <div class="settings-group-header" style="margin-top:6px;">
+              <span class="stat-label">BACKGROUND MUSIC</span>
+              <button id="btn-bgm-toggle" class="audio-btn" type="button">BGM: ON</button>
+            </div>
             <div class="audio-channels">
+              <label class="slider-row">
+                <span class="slider-name">BGM VOL</span>
+                <input id="vol-bgm" type="range" min="0" max="100" value="60" />
+                <span class="slider-val" id="val-vol-bgm">60%</span>
+              </label>
               <label class="slider-row">
                 <span class="slider-name">ENGINE</span>
                 <input id="vol-engine" type="range" min="0" max="100" value="85" />
@@ -191,8 +231,48 @@
       </div>
     </section>
 
+    <!-- Top-Right (beside Settings): Simulation Sandbox Toolbar -->
+    <section id="hud-sandbox-panel" class="hud-panel hidden" style="position: fixed; top: 14px; right: 62px; z-index: 25; padding: 8px 12px; width: 350px; pointer-events: auto;" aria-label="Simulation Sandbox Tools">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+        <span class="panel-title" style="margin: 0; letter-spacing: 0.08em;">SIMULATION SANDBOX</span>
+        <span class="badge badge-ok" id="sb-entity-count">UNITS: 0</span>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 6px;">
+        <select id="sb-unit-select" style="background: #1b2017; color: #e2ebd4; border: 1px solid rgba(169,204,137,0.35); padding: 4px 6px; border-radius: 3px; font-size: 11px;">
+          <option value="panzer_iii">Panzer III Ausf. L (Đức)</option>
+          <option value="t34_85">T-34-85 Model 1944 (Liên Xô)</option>
+          <option value="ger_kar98k">Bộ binh Đức (Kar98k)</option>
+          <option value="sov_mosin">Bộ binh Liên Xô (Mosin-Nagant)</option>
+          <option value="sov_ppsh">Bộ binh Liên Xô (PPSh-41)</option>
+          <option value="zis3">Pháo ZiS-3 76.2mm + Kíp pháo</option>
+          <option value="dshk">Súng máy nặng DShK 12.7mm</option>
+        </select>
+        <select id="sb-qty-select" style="background: #1b2017; color: #e2ebd4; border: 1px solid rgba(169,204,137,0.35); padding: 4px 6px; border-radius: 3px; font-size: 11px;">
+          <option value="1">1x</option>
+          <option value="3">3x</option>
+          <option value="5">5x</option>
+          <option value="10">10x</option>
+        </select>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px;">
+        <button id="btn-sb-tool-spawn" class="engine-btn state-running" type="button" style="padding: 3px 8px; font-size: 10px;">SPAWN: CLICK MAP</button>
+        <button id="btn-sb-spawn-front" class="engine-btn state-idle" type="button" style="padding: 3px 8px; font-size: 10px;">SPAWN TRƯỚC MẶT</button>
+        <button id="btn-sb-tool-delete" class="engine-btn state-idle" type="button" style="padding: 3px 8px; font-size: 10px;">XÓA (CLICK)</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: space-between;">
+        <button id="btn-sb-combat" class="engine-btn state-running" type="button" style="padding: 3px 8px; font-size: 10px;">AI COMBAT: ON</button>
+        <select id="sb-map-select" style="background: #1b2017; color: #e2ebd4; border: 1px solid rgba(169,204,137,0.35); padding: 3px 5px; border-radius: 3px; font-size: 10px;">
+          <option value="simulation">Grid Proving Ground</option>
+          <option value="trench">WWII Trenches</option>
+          <option value="natural">Natural Terrain</option>
+        </select>
+        <button id="btn-sb-clear" class="engine-btn state-idle" type="button" style="padding: 3px 7px; font-size: 10px;">XÓA HẾT</button>
+        <button id="btn-sb-reset" class="engine-btn state-starting" type="button" style="padding: 3px 7px; font-size: 10px;">RESET</button>
+      </div>
+    </section>
+
     <!-- Top-Right (beside Settings): Custom Battle Live Status Panel -->
-    <section id="hud-custom-panel" class="hud-panel hidden" style="position: fixed; top: 14px; right: 58px; z-index: 25; padding: 8px 14px; min-width: 375px; pointer-events: auto;" aria-label="Custom Battle Status">
+    <section id="hud-custom-panel" class="hud-panel hidden" style="position: fixed; top: 14px; right: 62px; z-index: 25; padding: 8px 14px; min-width: 375px; pointer-events: auto;" aria-label="Custom Battle Status">
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px;">
         <span class="panel-title" style="margin: 0; letter-spacing: 0.08em;">CUSTOM BATTLE</span>
         <div style="display: flex; align-items: center; gap: 6px;">
@@ -289,7 +369,7 @@
     </section>
 
     <!-- Top-Right (beside Settings): Soviet Trench Defense Battle Status Panel -->
-    <section id="hud-defense-panel" class="hud-panel hidden" style="position: fixed; top: 14px; right: 58px; z-index: 25; padding: 8px 14px; min-width: 340px; pointer-events: none;" aria-label="Soviet Trench Defense Status">
+    <section id="hud-defense-panel" class="hud-panel hidden" style="position: fixed; top: 14px; right: 62px; z-index: 25; padding: 8px 14px; min-width: 340px; pointer-events: none;" aria-label="Soviet Trench Defense Status">
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px;">
         <span class="panel-title" style="margin: 0; letter-spacing: 0.08em;">SOVIET TRENCH DEFENSE</span>
         <span id="def-outcome" class="badge badge-ok" style="display: none;">DEFENSE HELD</span>
@@ -617,6 +697,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=25"></script>
+  <script type="module" src="./src/main.js?v=30"></script>
 </body>
 </html>

@@ -77,12 +77,13 @@ function seededRandom(seed) {
 }
 
 export class BattlefieldEnvironment {
-  constructor(mode = GAME_MODE.SIMULATION, lightingPreset = 'AFTERNOON', firingRangePreset = 'trench') {
+  constructor(mode = GAME_MODE.SIMULATION, lightingPreset = 'AFTERNOON', firingRangePreset = 'trench', options = {}) {
     this.mode = mode;
     this._windTime = 0;
     this._terrainCanvas = null;
     this.lighting = LIGHTING_PRESETS[lightingPreset] || LIGHTING_PRESETS.AFTERNOON;
-    this.firingRangePreset = firingRangePreset;
+    this.firingRangePreset = mode === GAME_MODE.SIMULATION && !options?.allowCombatTerrain ? 'simulation' : firingRangePreset;
+    this.allowCombatTerrain = Boolean(options?.allowCombatTerrain);
     this.trenchSystem = null;
     this.craters = [];
     this.maxCraters = 60;
@@ -97,6 +98,8 @@ export class BattlefieldEnvironment {
       } else {
         this._initFiringRange();
       }
+    } else if (mode === GAME_MODE.SIMULATION && this.allowCombatTerrain && (firingRangePreset === 'trench' || firingRangePreset === 'natural')) {
+      this._initFiringRange();
     } else {
       this._initSimulation();
     }
@@ -106,7 +109,8 @@ export class BattlefieldEnvironment {
     return (
       this.mode === GAME_MODE.FIRING_RANGE ||
       this.mode === GAME_MODE.SOVIET_TRENCH_DEFENSE ||
-      (this.mode === GAME_MODE.CUSTOM_BATTLE && this.firingRangePreset !== 'simulation')
+      (this.mode === GAME_MODE.CUSTOM_BATTLE && this.firingRangePreset !== 'simulation') ||
+      (this.mode === GAME_MODE.SIMULATION && this.allowCombatTerrain && this.firingRangePreset !== 'simulation')
     );
   }
 

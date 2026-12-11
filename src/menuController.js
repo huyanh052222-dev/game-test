@@ -1,0 +1,693 @@
+/**
+ * Menu UI Controller for WWII Soviet PC Game Interface.
+ * Handles Main Menu, Intro Carousel UI, Campaign flow, Simulation flow,
+ * Settings, About, Game Over, and Campaign Victory screens.
+ */
+import {
+  MENU_SCREEN,
+  CAMPAIGN_FACTIONS,
+  SIMULATION_FACTIONS,
+  VEHICLES_BY_FACTION,
+  CAMPAIGN_MISSIONS,
+} from './menuState.js?v=26';
+
+export class MenuController {
+  constructor(menuState, callbacks = {}) {
+    this.state = menuState;
+    this.callbacks = callbacks;
+    this._settingsReturnScreen = MENU_SCREEN.MAIN_MENU;
+
+    this.root = document.getElementById('game-menu-root');
+    this.fadeEl = document.getElementById('menu-carousel-fade');
+    this.carouselLabelEl = document.getElementById('menu-carousel-label');
+    this.carouselBadgeEl = document.getElementById('menu-carousel-badge');
+    this.contentEl = document.getElementById('menu-screen-content');
+
+    this._bindEvents();
+    this.render();
+  }
+
+  _bindEvents() {
+    if (!this.contentEl) return;
+    this.contentEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn || btn.disabled || btn.dataset.locked === 'true') return;
+      const action = btn.dataset.action;
+      const value = btn.dataset.value || '';
+
+      switch (action) {
+        case 'goto':
+          if (value === MENU_SCREEN.SETTINGS) {
+            this._settingsReturnScreen = MENU_SCREEN.MAIN_MENU;
+          }
+          this.showScreen(value);
+          break;
+        case 'pause-resume':
+          this.callbacks.onPauseResume?.();
+          break;
+        case 'pause-back-campaign':
+          this.callbacks.onPauseBackToCampaign?.();
+          break;
+        case 'pause-settings':
+          this._settingsReturnScreen = MENU_SCREEN.PAUSE;
+          this.callbacks.onPauseOpenSettings?.();
+          this.showScreen(MENU_SCREEN.SETTINGS);
+          break;
+        case 'pause-confirm-main':
+          this.callbacks.onPauseOpenConfirmMain?.();
+          this.showScreen(MENU_SCREEN.PAUSE_CONFIRM_MAIN);
+          break;
+        case 'pause-cancel-main':
+          this.callbacks.onPauseCancelConfirmMain?.();
+          this.showScreen(MENU_SCREEN.PAUSE);
+          break;
+        case 'pause-exit-main':
+          this.callbacks.onPauseConfirmExitMain?.();
+          break;
+        case 'select-campaign-faction':
+          if (value !== 'ussr') return;
+          this.state.campaignSelection.faction = value;
+          this.showScreen(MENU_SCREEN.CAMPAIGN_VEHICLE);
+          break;
+        case 'select-campaign-vehicle':
+          if (value !== 't34_85') return;
+          this.state.campaignSelection.vehicle = value;
+          this.showScreen(MENU_SCREEN.CAMPAIGN_SELECT);
+          break;
+        case 'launch-campaign':
+          if (!this.state.isCampaignUnlocked(value)) return;
+          this.state.campaignSelection.missionId = value;
+          this.hide();
+          this.callbacks.onStartCampaign?.(value);
+          break;
+        case 'start-tutorial':
+          this.hide();
+          this.callbacks.onStartTutorial?.();
+          break;
+        case 'select-sim-faction':
+          this.state.simulationSelection.faction = value;
+          this.showScreen(MENU_SCREEN.SIMULATION_VEHICLE);
+          break;
+        case 'select-sim-vehicle':
+          this.state.simulationSelection.vehicle = value;
+          this.hide();
+          this.callbacks.onStartSimulation?.({
+            faction: this.state.simulationSelection.faction,
+            vehicleId: value,
+            map: this.state.simulationSelection.map || 'simulation',
+          });
+          break;
+        case 'select-sim-map':
+          this.state.simulationSelection.map = value;
+          this.render();
+          break;
+        case 'open-custom-battle':
+          this.hide();
+          this.callbacks.onOpenCustomBattle?.();
+          break;
+        case 'retry-campaign':
+          if (this.state.campaignSelection.missionId) {
+            this.hide();
+            this.callbacks.onStartCampaign?.(this.state.campaignSelection.missionId);
+          }
+          break;
+        case 'return-main-menu':
+          this.callbacks.onReturnToMainMenu?.();
+          this.showScreen(MENU_SCREEN.MAIN_MENU);
+          break;
+        case 'return-campaign-select':
+          this.callbacks.onReturnToMainMenu?.();
+          this.showScreen(MENU_SCREEN.CAMPAIGN_SELECT);
+          break;
+        case 'toggle-menu-audio':
+          this.callbacks.onToggleAudio?.();
+          this.render();
+          break;
+        case 'toggle-menu-bgm':
+          this.callbacks.onToggleBgm?.();
+          this.render();
+          break;
+        case 'toggle-menu-ff':
+          this.callbacks.onToggleFriendlyFire?.();
+          this.render();
+          break;
+        case 'toggle-menu-night':
+          this.callbacks.onToggleNightMode?.();
+          this.render();
+          break;
+        case 'reset-campaign-progress':
+          this.state.resetProgress();
+          this.render();
+          break;
+        default:
+          break;
+      }
+    });
+
+    this.contentEl.addEventListener('input', (e) => {
+      const bgmSlider = e.target.closest('input[data-bgm-volume]');
+      if (bgmSlider) {
+        const val = Number(bgmSlider.value);
+        this.callbacks.onSetBgmVolume?.(val);
+        const valEl = this.contentEl.querySelector('[data-bgm-val]');
+        if (valEl) valEl.textContent = `${val}%`;
+        return;
+      }
+      const slider = e.target.closest('input[data-audio-channel]');
+      if (!slider) return;
+      const ch = slider.dataset.audioChannel;
+      const val = Number(slider.value);
+      this.callbacks.onSetAudioVolume?.(ch, val);
+      const valEl = this.contentEl.querySelector(`[data-audio-val="${ch}"]`);
+      if (valEl) valEl.textContent = `${val}%`;
+    });
+  }
+
+  setCarouselInfo(title, fading = false) {
+    if (this.carouselLabelEl && title) {
+      this.carouselLabelEl.textContent = title;
+    }
+    if (this.fadeEl) {
+      this.fadeEl.classList.toggle('active', Boolean(fading));
+    }
+  }
+
+  showScreen(screen) {
+    this.state.screen = screen;
+    if (this.root) {
+      this.root.classList.remove('hidden', 'mode-gameover', 'mode-victory', 'mode-pause');
+      if (screen === MENU_SCREEN.GAME_OVER) {
+        this.root.classList.add('mode-gameover');
+      } else if (screen === MENU_SCREEN.CAMPAIGN_VICTORY || screen === MENU_SCREEN.TUTORIAL_COMPLETION) {
+        this.root.classList.add('mode-victory');
+      } else if (screen === MENU_SCREEN.PAUSE || screen === MENU_SCREEN.PAUSE_CONFIRM_MAIN || (screen === MENU_SCREEN.SETTINGS && this._settingsReturnScreen === MENU_SCREEN.PAUSE)) {
+        this.root.classList.add('mode-pause');
+      }
+    }
+    if (this.carouselBadgeEl) {
+      const hideBadge =
+        screen === MENU_SCREEN.PAUSE ||
+        screen === MENU_SCREEN.PAUSE_CONFIRM_MAIN ||
+        screen === MENU_SCREEN.GAME_OVER ||
+        screen === MENU_SCREEN.CAMPAIGN_VICTORY ||
+        screen === MENU_SCREEN.TUTORIAL_COMPLETION ||
+        (screen === MENU_SCREEN.SETTINGS && this._settingsReturnScreen === MENU_SCREEN.PAUSE);
+      this.carouselBadgeEl.classList.toggle('hidden', hideBadge);
+    }
+    this.render();
+  }
+
+  showGameOver(reason = 'Xe tăng của bạn đã bị tiêu diệt trong chiến đấu.') {
+    this.state.lastFailureReason = reason;
+    this.showScreen(MENU_SCREEN.GAME_OVER);
+  }
+
+  showCampaignVictory(missionId) {
+    this.state.lastCompletedMissionId = missionId;
+    this.showScreen(MENU_SCREEN.CAMPAIGN_VICTORY);
+  }
+
+  hide() {
+    this.state.screen = MENU_SCREEN.IN_GAME;
+    if (this.root) {
+      this.root.classList.add('hidden');
+    }
+  }
+
+  render() {
+    if (!this.contentEl) return;
+    const s = this.state.screen;
+
+    if (s === MENU_SCREEN.MAIN_MENU) {
+      this.contentEl.innerHTML = this._renderMainMenu();
+    } else if (s === MENU_SCREEN.CAMPAIGN_FACTION) {
+      this.contentEl.innerHTML = this._renderFactionSelect('campaign');
+    } else if (s === MENU_SCREEN.CAMPAIGN_VEHICLE) {
+      this.contentEl.innerHTML = this._renderVehicleSelect('campaign', this.state.campaignSelection.faction || 'ussr');
+    } else if (s === MENU_SCREEN.CAMPAIGN_SELECT) {
+      this.contentEl.innerHTML = this._renderCampaignSelect();
+    } else if (s === MENU_SCREEN.SIMULATION_FACTION) {
+      this.contentEl.innerHTML = this._renderFactionSelect('simulation');
+    } else if (s === MENU_SCREEN.SIMULATION_VEHICLE) {
+      this.contentEl.innerHTML = this._renderVehicleSelect('simulation', this.state.simulationSelection.faction || 'ussr');
+    } else if (s === MENU_SCREEN.SETTINGS) {
+      this.contentEl.innerHTML = this._renderSettings();
+    } else if (s === MENU_SCREEN.ABOUT) {
+      this.contentEl.innerHTML = this._renderAbout();
+    } else if (s === MENU_SCREEN.GAME_OVER) {
+      this.contentEl.innerHTML = this._renderGameOver();
+    } else if (s === MENU_SCREEN.CAMPAIGN_VICTORY) {
+      this.contentEl.innerHTML = this._renderCampaignVictory();
+    } else if (s === MENU_SCREEN.TUTORIAL_COMPLETION) {
+      this.contentEl.innerHTML = this._renderTutorialCompletion();
+    } else if (s === MENU_SCREEN.PAUSE) {
+      this.contentEl.innerHTML = this._renderPauseMenu();
+    } else if (s === MENU_SCREEN.PAUSE_CONFIRM_MAIN) {
+      this.contentEl.innerHTML = this._renderPauseConfirmMain();
+    }
+  }
+
+  _renderMainMenu() {
+    return `
+      <div class="pc-menu-box pc-main-menu">
+        <div class="pc-emblem-row">
+          <span class="pc-star">★</span>
+          <span class="pc-era-tag">EASTERN FRONT • 1944</span>
+          <span class="pc-star">★</span>
+        </div>
+        <h1 class="pc-game-title">T-34-85</h1>
+        <div class="pc-game-subtitle">STEEL FRONT • ARMORED COMBAT SIMULATOR</div>
+        <div class="pc-menu-divider"></div>
+        <nav class="pc-menu-nav" aria-label="Main Menu">
+          <button type="button" class="pc-menu-btn primary" data-action="goto" data-value="${MENU_SCREEN.CAMPAIGN_FACTION}">
+            <span class="pc-btn-idx">01</span>
+            <span class="pc-btn-label">PLAY CAMPAIGN</span>
+            <span class="pc-btn-sub">BẮT ĐẦU CHƠI</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="start-tutorial">
+            <span class="pc-btn-idx">02</span>
+            <span class="pc-btn-label">TUTORIAL</span>
+            <span class="pc-btn-sub">HUẤN LUYỆN T-34-85</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SIMULATION_FACTION}">
+            <span class="pc-btn-idx">03</span>
+            <span class="pc-btn-label">SIMULATION</span>
+            <span class="pc-btn-sub">MÔ PHỎNG SANDBOX</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="open-custom-battle">
+            <span class="pc-btn-idx">04</span>
+            <span class="pc-btn-label">CUSTOM BATTLE</span>
+            <span class="pc-btn-sub">TRẬN ĐÁNH GIẢ LẬP</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SETTINGS}">
+            <span class="pc-btn-idx">05</span>
+            <span class="pc-btn-label">SETTINGS</span>
+            <span class="pc-btn-sub">CÀI ĐẶT</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.ABOUT}">
+            <span class="pc-btn-idx">06</span>
+            <span class="pc-btn-label">ABOUT</span>
+            <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
+          </button>
+        </nav>
+        <div class="pc-menu-footer">VER 2.6 • WWII ARMOR, BALLISTICS & INFANTRY ENGINE</div>
+      </div>
+    `;
+  }
+
+  _renderFactionSelect(flow) {
+    const isCampaign = flow === 'campaign';
+    const factions = isCampaign ? CAMPAIGN_FACTIONS : SIMULATION_FACTIONS;
+    const action = isCampaign ? 'select-campaign-faction' : 'select-sim-faction';
+    const title = isCampaign ? 'CHIẾN DỊCH — BƯỚC 1: CHỌN PHE' : 'MÔ PHỎNG — BƯỚC 1: CHỌN PHE';
+    const desc = isCampaign
+      ? 'Chọn lực lượng tham chiến trong chiến dịch Mặt trận Phía Đông.'
+      : 'Chọn phe để lựa chọn xe tăng thực tế đưa vào bãi thử mô phỏng.';
+
+    const cards = factions
+      .map((f) => {
+        const locked = !f.available;
+        return `
+          <button type="button" class="pc-card ${locked ? 'locked' : 'available'}" data-action="${action}" data-value="${f.id}" data-locked="${locked}">
+            <div class="pc-card-top">
+              <span class="pc-card-title">${f.name}</span>
+              <span class="pc-status-badge ${locked ? 'badge-locked' : 'badge-avail'}">${f.badge}</span>
+            </div>
+            <div class="pc-card-desc">${f.subtitle}</div>
+            <div class="pc-card-foot">${locked ? 'KHÔNG THỂ TRUY CẬP' : 'NHẤN ĐỂ TIẾP TỤC →'}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="pc-menu-box pc-subscreen">
+        <div class="pc-sub-header">
+          <div>
+            <div class="pc-sub-kicker">${isCampaign ? 'CAMPAIGN MODE' : 'SIMULATION SANDBOX'}</div>
+            <h2 class="pc-sub-title">${title}</h2>
+            <div class="pc-sub-desc">${desc}</div>
+          </div>
+          <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← MÀN HÌNH CHÍNH</button>
+        </div>
+        <div class="pc-card-grid two-col">${cards}</div>
+      </div>
+    `;
+  }
+
+  _renderVehicleSelect(flow, factionId) {
+    const isCampaign = flow === 'campaign';
+    const list = VEHICLES_BY_FACTION[factionId] || VEHICLES_BY_FACTION.ussr;
+    const action = isCampaign ? 'select-campaign-vehicle' : 'select-sim-vehicle';
+    const backScreen = isCampaign ? MENU_SCREEN.CAMPAIGN_FACTION : MENU_SCREEN.SIMULATION_FACTION;
+    const factionLabel = factionId === 'germany' ? 'ĐỨC (GERMANY)' : 'LIÊN XÔ (USSR)';
+    const title = isCampaign
+      ? `CHIẾN DỊCH (${factionLabel}) — BƯỚC 2: CHỌN PHƯƠNG TIỆN`
+      : `MÔ PHỎNG (${factionLabel}) — BƯỚC 2: CHỌN PHƯƠNG TIỆN`;
+
+    const cards = list
+      .map((v) => {
+        const locked = !v.available;
+        return `
+          <button type="button" class="pc-card ${locked ? 'locked' : 'available'}" data-action="${action}" data-value="${v.id}" data-locked="${locked}">
+            <div class="pc-card-top">
+              <span class="pc-card-title">${v.name}</span>
+              <span class="pc-status-badge ${locked ? 'badge-locked' : 'badge-avail'}">${v.badge}</span>
+            </div>
+            <div class="pc-card-desc">${v.role}</div>
+            <div class="pc-card-specs">${v.specs}</div>
+            <div class="pc-card-foot">${locked ? 'ĐANG PHÁT TRIỂN' : (isCampaign ? 'CHỌN CHIẾN DỊCH →' : 'VÀO SANDBOX →')}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    const simMapHtml = !isCampaign
+      ? `
+        <div class="pc-sim-map-bar">
+          <span class="pc-sim-map-label">BẢN ĐỒ MÔ PHỎNG:</span>
+          <div class="pc-sim-map-pills">
+            ${[
+              { id: 'simulation', label: 'Bãi thử kỹ thuật (Grid)' },
+              { id: 'trench', label: 'Chiến trường chiến hào' },
+              { id: 'natural', label: 'Địa hình tự nhiên' },
+            ]
+              .map(
+                (m) =>
+                  `<button type="button" class="pc-pill-btn ${this.state.simulationSelection.map === m.id ? 'active' : ''}" data-action="select-sim-map" data-value="${m.id}">${m.label}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="pc-menu-box pc-subscreen">
+        <div class="pc-sub-header">
+          <div>
+            <div class="pc-sub-kicker">${isCampaign ? 'CAMPAIGN MODE' : 'SIMULATION SANDBOX'}</div>
+            <h2 class="pc-sub-title">${title}</h2>
+          </div>
+          <button type="button" class="pc-back-btn" data-action="goto" data-value="${backScreen}">← CHỌN LẠI PHE</button>
+        </div>
+        ${simMapHtml}
+        <div class="pc-card-grid three-col">${cards}</div>
+      </div>
+    `;
+  }
+
+  _renderCampaignSelect() {
+    const cards = CAMPAIGN_MISSIONS.map((m) => {
+      const unlocked = this.state.isCampaignUnlocked(m.id);
+      const completed = this.state.isCampaignCompleted(m.id);
+      const badgeClass = !unlocked ? 'badge-locked' : (completed ? 'badge-done' : 'badge-avail');
+      const badgeText = !unlocked ? 'LOCKED' : (completed ? 'COMPLETED' : 'AVAILABLE');
+      return `
+        <button type="button" class="pc-card ${unlocked ? 'available' : 'locked'}" data-action="launch-campaign" data-value="${m.id}" data-locked="${!unlocked}">
+          <div class="pc-card-top">
+            <span class="pc-card-kicker">${m.code}</span>
+            <span class="pc-status-badge ${badgeClass}">${badgeText}</span>
+          </div>
+          <div class="pc-card-title">${m.title}</div>
+          <div class="pc-card-desc">${m.subtitle}</div>
+          <div class="pc-card-specs">${m.description}</div>
+          <div class="pc-card-obj"><strong>Mục tiêu:</strong> ${m.objectiveText}</div>
+          <div class="pc-card-foot">${unlocked ? 'BẮT ĐẦU NHIỆM VỤ →' : 'HOÀN THÀNH CAMPAIGN 01 ĐỂ MỞ KHÓA'}</div>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="pc-menu-box pc-subscreen">
+        <div class="pc-sub-header">
+          <div>
+            <div class="pc-sub-kicker">LIÊN XÔ (USSR) • T-34-85 MODEL 1944</div>
+            <h2 class="pc-sub-title">BƯỚC 3: CHỌN CHIẾN DỊCH</h2>
+            <div class="pc-sub-desc">Hoàn thành Campaign 01 để mở khóa Campaign 02. Tiến trình được tự động lưu lại.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.CAMPAIGN_VEHICLE}">← ĐỔI XE</button>
+            <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">MÀN HÌNH CHÍNH</button>
+          </div>
+        </div>
+        <div class="pc-card-grid two-col">${cards}</div>
+      </div>
+    `;
+  }
+
+  _renderSettings() {
+    const snap = this.callbacks.getSettingsSnapshot?.() || {
+      muted: false,
+      friendlyFire: true,
+      nightMode: false,
+      volumes: { engine: 85, tracks: 85, cannon: 95, mg: 85, infantry: 85, reload: 90, crew: 95 },
+    };
+    const channels = [
+      { id: 'engine', label: 'ĐỘNG CƠ (ENGINE)' },
+      { id: 'tracks', label: 'XÍCH XE (TRACKS)' },
+      { id: 'cannon', label: 'PHÁO CHÍNH (CANNON)' },
+      { id: 'mg', label: 'SÚNG MÁY (MG 7.62)' },
+      { id: 'infantry', label: 'BỘ BINH (INFANTRY)' },
+      { id: 'reload', label: 'NẠP ĐẠN (RELOAD)' },
+      { id: 'crew', label: 'HIỆU ỨNG KÍP LÁI' },
+    ];
+    const slidersHtml = channels
+      .map((c) => {
+        const val = snap.volumes[c.id] ?? 85;
+        return `
+          <label class="pc-setting-row">
+            <span>${c.label}</span>
+            <input type="range" min="0" max="100" value="${val}" data-audio-channel="${c.id}" />
+            <span class="pc-setting-val" data-audio-val="${c.id}">${val}%</span>
+          </label>
+        `;
+      })
+      .join('');
+
+    const bgmEnabled = snap.bgmEnabled !== false;
+    const bgmVol = snap.bgmVolume ?? 60;
+
+    return `
+      <div class="pc-menu-box pc-subscreen">
+        <div class="pc-sub-header">
+          <div>
+            <div class="pc-sub-kicker">SYSTEM CONFIGURATION</div>
+            <h2 class="pc-sub-title">CÀI ĐẶT (SETTINGS)</h2>
+          </div>
+          <button type="button" class="pc-back-btn" data-action="goto" data-value="${this._settingsReturnScreen || MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
+        </div>
+        <div class="pc-settings-grid">
+          <div class="pc-settings-col">
+            <div class="pc-col-title">ÂM THANH (AUDIO)</div>
+            <div class="pc-setting-row">
+              <span>ÂM THANH CHÍNH</span>
+              <button type="button" class="pc-pill-btn ${snap.muted ? '' : 'active'}" data-action="toggle-menu-audio">${snap.muted ? 'AUDIO: OFF' : 'AUDIO: ON'}</button>
+            </div>
+            <div class="pc-setting-row">
+              <span>NHẠC NỀN (BACKGROUND MUSIC)</span>
+              <button type="button" class="pc-pill-btn ${bgmEnabled ? 'active' : ''}" data-action="toggle-menu-bgm">${bgmEnabled ? 'BGM: ON' : 'BGM: OFF'}</button>
+            </div>
+            <label class="pc-setting-row">
+              <span>ÂM LƯỢNG NHẠC NỀN</span>
+              <input type="range" min="0" max="100" value="${bgmVol}" data-bgm-volume />
+              <span class="pc-setting-val" data-bgm-val>${bgmVol}%</span>
+            </label>
+            ${slidersHtml}
+          </div>
+          <div class="pc-settings-col">
+            <div class="pc-col-title">ĐỒ HỌA & LUẬT CHIẾN ĐẤU</div>
+            <div class="pc-setting-row">
+              <span>CHẾ ĐỘ ÁNH SÁNG (GRAPHICS)</span>
+              <button type="button" class="pc-pill-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">${snap.nightMode ? 'NIGHT COMBAT' : 'DAYLIGHT'}</button>
+            </div>
+            <div class="pc-setting-row">
+              <span>BẮN NHẦM ĐỒNG MINH (FRIENDLY FIRE)</span>
+              <button type="button" class="pc-pill-btn ${snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">${snap.friendlyFire ? 'ON' : 'OFF'}</button>
+            </div>
+            <div class="pc-col-title" style="margin-top:12px;">ĐIỀU KHIỂN CƠ BẢN (CONTROLS)</div>
+            <div class="pc-controls-mini">
+              <div><kbd>W</kbd><kbd>S</kbd> Tiến / Lùi &bull; <kbd>A</kbd><kbd>D</kbd> Quay thân xe</div>
+              <div><kbd>Q</kbd><kbd>E</kbd> / <kbd>O</kbd><kbd>P</kbd> Xoay tháp pháo &bull; <kbd>I</kbd> Động cơ</div>
+              <div><kbd>SPACE</kbd> Bắn pháo &bull; <kbd>Z</kbd>/<kbd>X</kbd> Súng máy DT</div>
+              <div><kbd>1</kbd>-<kbd>4</kbd> Chọn đạn / vũ khí &bull; <kbd>Y</kbd> X-Ray giáp</div>
+              <div><kbd>G</kbd> Kíp lái thoát xe &bull; <kbd>ESC</kbd> Menu / Thoát điều khiển</div>
+            </div>
+            <div style="margin-top:12px;">
+              <button type="button" class="pc-back-btn" data-action="reset-campaign-progress" style="font-size:10px; opacity:0.8;">ĐẶT LẠI TIẾN TRÌNH CHIẾN DỊCH</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderAbout() {
+    return `
+      <div class="pc-menu-box pc-subscreen">
+        <div class="pc-sub-header">
+          <div>
+            <div class="pc-sub-kicker">PROJECT BRIEFING</div>
+            <h2 class="pc-sub-title">VỀ CHÚNG TÔI (ABOUT)</h2>
+          </div>
+          <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
+        </div>
+        <div class="pc-about-body">
+          <h3>T-34-85: STEEL FRONT 1944 — WWII ARMORED COMBAT SIMULATOR</h3>
+          <p>Dự án mô phỏng chiến đấu thiết giáp Thế chiến II góc nhìn từ trên xuống, tập trung tái hiện chân thực cơ chế vận hành xe tăng hạng trung Liên Xô <strong>T-34-85 Model 1944</strong> cùng lực lượng bộ binh và pháo binh Mặt trận Phía Đông.</p>
+          <div class="pc-about-grid">
+            <div class="pc-about-card">
+              <div class="pc-col-title">MỤC TIÊU MÔ PHỎNG</div>
+              <ul>
+                <li>Đạn đạo & xuyên giáp thực tế (APHE, APCR, HE, PzGr.39/40, 76.2mm ZiS-3).</li>
+                <li>Mô hình hư hại module bên trong (X-Ray), động cơ, hộp số, xích & kíp lái 5 người.</li>
+                <li>Tương tác chiến hào, hố đạn, phá hủy công sự và AI bộ binh 2 giai đoạn thương vong.</li>
+              </ul>
+            </div>
+            <div class="pc-about-card">
+              <div class="pc-col-title">THÔNG TIN PHIÊN BẢN</div>
+              <p><strong>Phiên bản:</strong> 2.6.0 (Campaign & Sandbox Restructure)</p>
+              <p><strong>Nền tảng:</strong> HTML5 Canvas2D &bull; ES Modules &bull; Web Audio Synthesizer</p>
+              <p><strong>Phát triển:</strong> T-34-85 Simulator Dev Team</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderGameOver() {
+    return `
+      <div class="pc-menu-box pc-outcome-box gameover">
+        <div class="pc-outcome-kicker">MISSION FAILED</div>
+        <h1 class="pc-outcome-title">GAME OVER</h1>
+        <p class="pc-outcome-desc">${this.state.lastFailureReason || 'Nhiệm vụ thất bại. Xe tăng T-34-85 đã mất khả năng chiến đấu.'}</p>
+        <div class="pc-outcome-actions">
+          <button type="button" class="pc-menu-btn primary" data-action="retry-campaign">
+            <span class="pc-btn-label">THỬ LẠI (RETRY)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="return-campaign-select">
+            <span class="pc-btn-label">VỀ CHIẾN DỊCH (CAMPAIGN SELECT)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="return-main-menu">
+            <span class="pc-btn-label">VỀ MÀN HÌNH CHÍNH (MAIN MENU)</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderCampaignVictory() {
+    const mission = CAMPAIGN_MISSIONS.find((m) => m.id === this.state.lastCompletedMissionId);
+    const campaignLabel = mission ? `${mission.code}: ${mission.title}` : 'CAMPAIGN MISSION';
+    const factionLabel = this.state.campaignSelection?.faction === 'germany' ? 'ĐỨC (GERMANY)' : 'LIÊN XÔ (USSR)';
+    const unlockedNext = this.state.lastCompletedMissionId === 'campaign_01';
+    return `
+      <div class="pc-menu-box pc-outcome-box victory">
+        <div class="pc-outcome-kicker">MISSION COMPLETED • VICTORY</div>
+        <h1 class="pc-outcome-title">VICTORY!</h1>
+        <div style="margin-bottom: 12px; font-size: 12px; color: #dbe8cc; font-weight: 700; letter-spacing: 0.06em;">
+          CHIẾN DỊCH: <span style="color:#f5c842;">${campaignLabel}</span> &bull; PHE: <span style="color:#a9cc89;">${factionLabel}</span>
+        </div>
+        <p class="pc-outcome-desc">
+          Toàn bộ lực lượng địch đã bị tiêu diệt và xe tăng T-34-85 được bảo toàn.
+          ${unlockedNext ? '<br/><strong style="color:#a9cc89;">CAMPAIGN 02: TRENCH DEFENSE đã được mở khóa!</strong>' : ''}
+        </p>
+        <div class="pc-outcome-actions">
+          <button type="button" class="pc-menu-btn primary" data-action="return-campaign-select">
+            <span class="pc-btn-label">VỀ CHIẾN DỊCH (CAMPAIGN SELECT)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="retry-campaign">
+            <span class="pc-btn-label">CHƠI LẠI (RETRY)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="return-main-menu">
+            <span class="pc-btn-label">VỀ MÀN HÌNH CHÍNH (MAIN MENU)</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderTutorialCompletion() {
+    return `
+      <div class="pc-menu-box pc-outcome-box victory">
+        <div class="pc-outcome-kicker">T-34-85 TRAINING COMPLETE</div>
+        <h1 class="pc-outcome-title">HOÀN THÀNH HUẤN LUYỆN!</h1>
+        <p class="pc-outcome-desc">
+          Chúc mừng! Bạn đã hoàn thành toàn bộ 13 bước huấn luyện vận hành xe tăng T-34-85 Model 1944:
+          tháp pháo, động cơ diesel V-2-34, hộp số 5 cấp, điều hướng, ngắm bắn pháo 85mm, kiểm tra X-Ray và súng máy 7.62mm DT.
+        </p>
+        <div style="margin-bottom: 16px; padding: 8px 12px; border: 1px solid rgba(169,204,137,0.4); border-radius: 4px; background: rgba(45,62,36,0.35); font-size: 11px; color: #c8f5ac; font-weight: 700;">
+          TRẠNG THÁI: TRAINING COMPLETED (13 / 13 STEPS)
+        </div>
+        <div class="pc-outcome-actions">
+          <button type="button" class="pc-menu-btn primary" data-action="start-tutorial">
+            <span class="pc-btn-label">CHƠI LẠI HUẤN LUYỆN (RESTART TUTORIAL)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="return-main-menu">
+            <span class="pc-btn-label">VỀ MÀN HÌNH CHÍNH (MAIN MENU)</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderPauseMenu() {
+    const isCampaign = Boolean(this.callbacks.isCampaignMode?.());
+    const modeLabel = this.callbacks.getPausedModeLabel?.() || 'GAMEPLAY PAUSED';
+    return `
+      <div class="pc-menu-box pc-pause-menu">
+        <div class="pc-emblem-row">
+          <span class="pc-star">★</span>
+          <span class="pc-era-tag">${modeLabel}</span>
+          <span class="pc-star">★</span>
+        </div>
+        <h2 class="pc-pause-title">GAME PAUSED</h2>
+        <div class="pc-menu-divider"></div>
+        <nav class="pc-menu-nav" aria-label="Pause Menu">
+          <button type="button" class="pc-menu-btn primary" data-action="pause-resume">
+            <span class="pc-btn-idx">01</span>
+            <span class="pc-btn-label">RESUME GAME</span>
+            <span class="pc-btn-sub">TIẾP TỤC [ESC]</span>
+          </button>
+          ${isCampaign ? `
+          <button type="button" class="pc-menu-btn" data-action="pause-back-campaign">
+            <span class="pc-btn-idx">02</span>
+            <span class="pc-btn-label">BACK TO CAMPAIGN</span>
+            <span class="pc-btn-sub">CHỌN CHIẾN DỊCH</span>
+          </button>` : ''}
+          <button type="button" class="pc-menu-btn" data-action="pause-settings">
+            <span class="pc-btn-idx">${isCampaign ? '03' : '02'}</span>
+            <span class="pc-btn-label">SETTINGS</span>
+            <span class="pc-btn-sub">CÀI ĐẶT</span>
+          </button>
+          <button type="button" class="pc-menu-btn danger" data-action="pause-confirm-main">
+            <span class="pc-btn-idx">${isCampaign ? '04' : '03'}</span>
+            <span class="pc-btn-label">MAIN MENU</span>
+            <span class="pc-btn-sub">THOÁT TRẬN</span>
+          </button>
+        </nav>
+      </div>
+    `;
+  }
+
+  _renderPauseConfirmMain() {
+    return `
+      <div class="pc-menu-box pc-pause-menu">
+        <div class="pc-outcome-kicker" style="color:#e8b856;">CONFIRM EXIT</div>
+        <h2 class="pc-pause-title">THOÁT VỀ MAIN MENU?</h2>
+        <p class="pc-outcome-desc" style="margin-top:8px;">
+          Bạn có chắc chắn muốn rời khỏi màn chơi hiện tại và quay về Màn hình chính?
+        </p>
+        <div class="pc-outcome-actions">
+          <button type="button" class="pc-menu-btn danger" data-action="pause-exit-main">
+            <span class="pc-btn-label">XÁC NHẬN THOÁT (MAIN MENU)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="pause-cancel-main">
+            <span class="pc-btn-label">HỦY — QUAY LẠI PAUSE MENU</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+}
