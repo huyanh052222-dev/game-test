@@ -10,6 +10,7 @@
  */
 import { CONFIG } from './config.js';
 import { Tank } from './tank.js';
+import { findClearSoldierSpawn } from './combat/infantrySpacing.js?v=34';
 import { GermanSoldier } from './infantry.js';
 import { DetectionTracker, DETECTION_STATE } from './combat/detection.js';
 
@@ -311,10 +312,13 @@ export class ReinforcementManager {
           CONFIG.WORLD.HEIGHT - CONFIG.WORLD.BORDER_PADDING
         );
 
-        if (!isPointClearOfEnvironment(sx, sy, 18, environment, playerTank ? [playerTank] : [])) {
-          sx = spawn.x + (Math.random() - 0.5) * 28;
-          sy = spawn.y + (Math.random() - 0.5) * 28;
-        }
+        const clearPos = findClearSoldierSpawn(sx, sy, {
+          infantry,
+          tanks: playerTank ? [playerTank] : [],
+          environment,
+        });
+        sx = clearPos.x;
+        sy = clearPos.y;
 
         const soldier = new GermanSoldier(this._nextSoldierId++, sx, sy, headingToPlayer, {
           faction: 'soviet',
@@ -667,7 +671,11 @@ export class ReinforcementManager {
     let goalY = tank.y;
     let desiredDistThreshold = 75;
 
-    if (req.holdAnchor) {
+    if (tank.assaultObjective) {
+      goalX = primaryTarget ? primaryTarget.x : tank.assaultObjective.x;
+      goalY = primaryTarget ? primaryTarget.y : tank.assaultObjective.y;
+      desiredDistThreshold = primaryTarget ? 280 : 95;
+    } else if (req.holdAnchor) {
       goalX = req.holdAnchor.x;
       goalY = req.holdAnchor.y;
       desiredDistThreshold = 55;

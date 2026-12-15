@@ -80,23 +80,12 @@ export class ParticleSystem {
     this.windVx = 14;
     this.windVy = 4;
     this.windEnabled = false;
+    // Optional PerformanceManager (set by Game) used to thin out low-priority effects
+    this.perf = null;
   }
 
-  spawnAmbientDust(x, y) {
-    const p = this._alloc();
-    p.active = true;
-    p.kind = 'smoke';
-    p.x = x;
-    p.y = y;
-    p.vx = this.windVx * (0.7 + Math.random() * 0.6);
-    p.vy = this.windVy + (Math.random() - 0.5) * 6;
-    p.drag = 0.25;
-    p.radius = 2.2 + Math.random() * 3.0;
-    p.growRate = 2.2;
-    p.life = 2.4 + Math.random() * 1.6;
-    p.maxLife = 4.0;
-    p.color = 'rgb(186, 174, 146)';
-    p.alpha = 0.14;
+  _lowPriorityAllowed() {
+    return !this.perf || this.perf.allowLowPriorityEffect();
   }
 
   reset() {
@@ -114,6 +103,7 @@ export class ParticleSystem {
   }
 
   spawnAmbientDust(x, y) {
+    if (!this._lowPriorityAllowed()) return;
     const p = this._alloc();
     p.active = true;
     p.kind = 'smoke';
@@ -292,6 +282,7 @@ export class ParticleSystem {
   }
 
   spawnExhaustSmoke(x, y, tankVx, tankVy, rearAngle, intensity) {
+    if (!this._lowPriorityAllowed()) return;
     const speed = 18 + intensity * 34 + Math.random() * 14;
     const spread = (Math.random() - 0.5) * 0.55;
     const a = rearAngle + spread;
@@ -314,6 +305,7 @@ export class ParticleSystem {
   }
 
   spawnTrackDust(x, y, tankVx, tankVy, intensity, isDarkSurface) {
+    if (!this._lowPriorityAllowed()) return;
     const baseShade = isDarkSurface ? 115 : 155;
     const shade = baseShade + Math.floor(Math.random() * 22);
     const p = this._alloc();
@@ -556,11 +548,20 @@ export class ParticleSystem {
     }
   }
 
-  renderTrackMarks(ctx) {
-    for (let i = 0; i < this.maxTrackMarks; i++) {
+  _inView(v, x, y, pad) {
+    return !v || (x + pad >= v.minX && x - pad <= v.maxX && y + pad >= v.minY && y - pad <= v.maxY);
+  }
+
+  renderTrackMarks(ctx, view = null) {
+    const maxDrawn = this.perf?.preset?.maxTrackMarksDrawn ?? this.maxTrackMarks;
+    let drawn = 0;
+    const fillA = this.windEnabled ? 0.34 : 0.22;
+    // Walk newest -> oldest so the cap drops the faintest (oldest) marks first
+    for (let n = 0; n < this.maxTrackMarks && drawn < maxDrawn; n++) {
+      const i = (this._trackCursor - 1 - n + this.maxTrackMarks * 2) % this.maxTrackMarks;
       const m = this.trackMarks[i];
-      if (!m.active) continue;
-      const alpha = (m.life / m.maxLife) * (this.windEnabled ? 0.34 : 0.22);
+      if (!m.active || !this._inView(view, m.x, m.y, 10)) continue;
+      const alpha = (m.life / m.maxLife) * fillA;
       ctx.save();
       ctx.translate(m.x, m.y);
       ctx.rotate(m.angle);
@@ -569,13 +570,14 @@ export class ParticleSystem {
         : `rgba(110, 110, 105, ${alpha.toFixed(3)})`;
       ctx.fillRect(-3, -7, 6, 14);
       ctx.restore();
+      drawn++;
     }
   }
 
-  renderBloodMarks(ctx) {
+  renderBloodMarks(ctx, view = null) {
     for (let i = 0; i < this.maxBloodMarks; i++) {
       const m = this.bloodMarks[i];
-      if (!m.active) continue;
+      if (!m.active || !this._inView(view, m.x, m.y, m.radius * 1.3)) continue;
       const r = m.radius;
       const ox = (m.seed - 0.5) * 3.0;
       ctx.save();
@@ -623,28 +625,36 @@ export class ParticleSystem {
     return Math.min(1, total);
   }
 
-  renderSmokeClouds(ctx) {
+  renderSmokeClouds(ctx, view = null) {
+    const useGradient = this.perf?.preset?.smokeGradient !== false;
     for (let i = 0; i < this.maxSmokeClouds; i++) {
       const c = this.smokeClouds[i];
-      if (!c.active) continue;
+      if (!c.active || !this._inView(view, c.x, c.y, c.radius)) continue;
       const lifeRatio = Math.max(0, c.life / c.maxLife);
       const alpha = c.density * (lifeRatio > 0.75 ? 1 : lifeRatio / 0.75);
       const s = c.shade;
-      const grad = ctx.createRadialGradient(c.x, c.y, c.radius * 0.15, c.x, c.y, c.radius);
-      grad.addColorStop(0, `rgba(${s}, ${s}, ${s - 2}, ${alpha.toFixed(3)})`);
-      grad.addColorStop(0.55, `rgba(${s + 8}, ${s + 8}, ${s + 5}, ${(alpha * 0.72).toFixed(3)})`);
-      grad.addColorStop(1, `rgba(${s + 14}, ${s + 14}, ${s + 10}, 0)`);
-      ctx.fillStyle = grad;
+      if (useGradient) {
+        const grad = ctx.createRadialGradient(c.x, c.y, c.radius * 0.15, c.x, c.y, c.radius);
+        grad.addColorStop(0, `rgba(${s}, ${s}, ${s - 2}, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${s + 8}, ${s + 8}, ${s + 5}, ${(alpha * 0.72).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${s + 14}, ${s + 14}, ${s + 10}, 0)`);
+        ctx.fillStyle = grad;
+      } else {
+        // Low quality: flat fill at reduced alpha (no per-cloud gradient allocation)
+        ctx.fillStyle = `rgba(${s + 6}, ${s + 6}, ${s + 3}, ${(alpha * 0.55).toFixed(3)})`;
+      }
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  render(ctx) {
+  render(ctx, view = null) {
+    // Circle-based kinds share one state: no save/restore, only globalAlpha (reset at the end)
     for (let i = 0; i < POOL_SIZE; i++) {
       const p = this.pool[i];
       if (!p.active) continue;
+      if (!this._inView(view, p.x, p.y, p.kind === 'flash' ? p.length : p.radius + 2)) continue;
       const t = Math.max(0, p.life / p.maxLife);
 
       if (p.kind === 'flash') {
@@ -669,48 +679,27 @@ export class ParticleSystem {
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-      } else if (p.kind === 'glow') {
-        ctx.save();
-        ctx.globalAlpha = t * p.alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
       } else if (p.kind === 'ring') {
-        ctx.save();
         ctx.globalAlpha = t;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2.0 * t + 0.5;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
-      } else if (p.kind === 'smoke') {
-        ctx.save();
+      } else if (p.kind === 'glow' || p.kind === 'smoke' || p.kind === 'blood') {
         ctx.globalAlpha = t * p.alpha;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       } else if (p.kind === 'spark') {
-        ctx.save();
         ctx.globalAlpha = t;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
-      } else if (p.kind === 'blood') {
-        ctx.save();
-        ctx.globalAlpha = t * p.alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
       }
     }
+    ctx.globalAlpha = 1;
   }
 }

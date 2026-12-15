@@ -12,6 +12,7 @@ import {
   selectSoldierWeaponSlot,
   performSoldierMeleeThrust,
 } from './combat/infantryCQC.js?v=21';
+import { computeSoldierSeparation } from './combat/infantrySpacing.js?v=34';
 
 export const SOLDIER_STATE = {
   ALIVE: 'ALIVE',
@@ -197,9 +198,12 @@ export class GermanSoldier {
     this.isHmgOperator = Boolean(options.isHmgOperator);
     this.hmgEmplacement = options.hmgEmplacement || null;
     this.isArtilleryCrew = Boolean(options.isArtilleryCrew);
+    this.isReplacementCrew = Boolean(options.isReplacementCrew);
     this.artilleryRole = options.artilleryRole || null;
     this.artilleryGun = options.artilleryGun || null;
     this.assaultOrder = options.assaultOrder || null;
+    this.tacticalBehavior = options.tacticalBehavior || (this.assaultOrder ? 'attack' : 'hold');
+    this.holdPosition = options.holdPosition || null;
     this._playerVx = 0;
     this._playerVy = 0;
     this._mouseWasDown = false;
@@ -1154,13 +1158,26 @@ export class GermanSoldier {
       return false; // Completely out of ammo
     }
 
-    // Do not interrupt active retreating or cover movement until arrived
+    // Do not interrupt active retreating; allow advancing/cover-moving soldiers to halt & fire when a target enters effective range with clear LOS
+    if (this.aiState === AI_STATE.RETREATING) {
+      this._aimRaise = Math.max(0, this._aimRaise - dt * 4);
+      return false;
+    }
     if (
-      this.aiState === AI_STATE.RETREATING ||
       this.aiState === AI_STATE.TAKING_COVER ||
       this.aiState === AI_STATE.WALKING ||
       this.aiState === AI_STATE.RUNNING
     ) {
+      const moveFireTarget = this._findHostileTarget(tanks, infantry, environment, combatEnabled);
+      if (moveFireTarget) {
+        this._aiWaypoints = [];
+        this.moveTarget = null;
+        this._coverSlotPos = null;
+        this._combatTarget = moveFireTarget;
+        this.aiState = AI_STATE.TURNING_TO_TARGET;
+        this._aimRaise = 0;
+        return true;
+      }
       this._aimRaise = Math.max(0, this._aimRaise - dt * 4);
       return false;
     }
@@ -1579,6 +1596,9 @@ export class GermanSoldier {
     if (this.isArtilleryCrew && this.artilleryGun && !this.artilleryGun.destroyed) {
       return;
     }
+    if (this._crewAssign) {
+      return;
+    }
     if (!aiContext) {
       this._idlePhase += dt * this._idleSpeed;
       this.angle = this.baseAngle + Math.sin(this._idlePhase) * 0.075;
@@ -1767,6 +1787,78 @@ export class GermanSoldier {
         } else {
           this.aiState = AI_STATE.SEEKING_COVER;
         }
+      } else if (this.customBattleMode && this.tacticalBehavior === 'hold') {
+        // Hold Position: keep near assigned defensive post, watch/engage enemies in range, small local LOS shift only
+        const anchor = this.holdPosition || { x: this.x, y: this.y, angle: this.angle };
+        if (!this.holdPosition) this.holdPosition = anchor;
+        const distFromPost = Math.hypot(this.x - anchor.x, this.y - anchor.y);
+        if (distFromPost > 95) {
+          const path = this._computePathAroundTanks(this.x, this.y, anchor.x, anchor.y, tanks, environment);
+          this._coverSlotPos = { x: anchor.x, y: anchor.y };
+          this._aiWaypoints = path || [{ x: anchor.x, y: anchor.y }];
+          this._threatAngle = nearestEnemy ? Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x) : anchor.angle;
+          this.aiState = this.wounded ? AI_STATE.WALKING : AI_STATE.TAKING_COVER;
+        } else if (combatEnabled && nearestEnemy && !this._hasClearShot(nearestEnemy.x, nearestEnemy.y, tanks, infantry, environment)) {
+          const repo = this._findRepositionPointForLOS(nearestEnemy, tanks, infantry, environment);
+          if (repo && Math.hypot(repo.pos.x - anchor.x, repo.pos.y - anchor.y) <= 95) {
+            this._coverSlotPos = repo.pos;
+            this._aiWaypoints = repo.path;
+            this._threatAngle = Math.atan2(nearestEnemy.y - repo.pos.y, nearestEnemy.x - repo.pos.x);
+            this.aiState = this.wounded ? AI_STATE.WALKING : AI_STATE.TAKING_COVER;
+          } else {
+            this._coverSlotPos = null;
+            this._aiWaypoints = [];
+            this._threatAngle = Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x);
+            this.aiState = AI_STATE.CROUCHING;
+          }
+        } else {
+          this._coverSlotPos = null;
+          this._aiWaypoints = [];
+          this._threatAngle = nearestEnemy
+            ? Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x)
+            : anchor.angle;
+          this.angle = this._threatAngle;
+          this.baseAngle = this._threatAngle;
+          this.aiState = nearestEnemy ? AI_STATE.CROUCHING : AI_STATE.IDLE;
+        }
+      } else if (this.customBattleMode && this.tacticalBehavior === 'attack') {
+        // Aggressive Attack: seek enemies, advance into effective weapon range, stop to fire when clear
+        const effRangePx = this.weaponCfg.visualRangeMeters * CONFIG.TANK.PIXELS_PER_METER;
+        let goalX = this.assaultOrder?.targetX ?? this.x;
+        let goalY = this.assaultOrder?.targetY ?? this.y;
+        const escort = this.assaultOrder?.escortTank;
+        const escortAlive = Boolean(escort && !escort.destroyed && !escort.damageSystem?.vehicleDestroyed && !escort.damageSystem?.vehicleAbandoned);
+
+        if (nearestEnemy && Number.isFinite(nearestEnemy.x)) {
+          goalX = nearestEnemy.x;
+          goalY = nearestEnemy.y;
+        } else if (escortAlive && this.assaultOrder) {
+          const dirToObj = Math.atan2(goalY - escort.y, goalX - escort.x);
+          const offAng = dirToObj + Math.PI + (this.assaultOrder.lateralOffset || 0);
+          const trailDist = 95 + (this.assaultOrder.depthOffset || 0);
+          goalX = clamp(escort.x + Math.cos(offAng) * trailDist, CONFIG.WORLD.BORDER_PADDING, CONFIG.WORLD.WIDTH - CONFIG.WORLD.BORDER_PADDING);
+          goalY = clamp(escort.y + Math.sin(offAng) * trailDist, CONFIG.WORLD.BORDER_PADDING, CONFIG.WORLD.HEIGHT - CONFIG.WORLD.BORDER_PADDING);
+        }
+
+        const distToGoal = Math.hypot(goalX - this.x, goalY - this.y);
+        const inFireRangeWithLOS = Boolean(
+          nearestEnemy &&
+          distToGoal <= effRangePx &&
+          this._hasClearShot(goalX, goalY, tanks, infantry, environment)
+        );
+        if (inFireRangeWithLOS || (!nearestEnemy && distToGoal <= 28)) {
+          this._coverSlotPos = null;
+          this._aiWaypoints = [];
+          this._threatAngle = Math.atan2(goalY - this.y, goalX - this.x);
+          this.aiState = AI_STATE.CROUCHING;
+        } else if (distToGoal > 28) {
+          const path = this._computePathAroundTanks(this.x, this.y, goalX, goalY, tanks, environment);
+          this._coverTank = escortAlive ? escort : null;
+          this._coverSlotPos = { x: goalX, y: goalY };
+          this._aiWaypoints = path || [{ x: goalX, y: goalY }];
+          this._threatAngle = Math.atan2(goalY - this.y, goalX - this.x);
+          this.aiState = this.wounded ? AI_STATE.WALKING : (distToGoal > 180 ? AI_STATE.RUNNING : AI_STATE.TAKING_COVER);
+        }
       } else if (environment?.trenchSystem && nearestEnemy) {
         const trenchCov = environment.trenchSystem.findNearestTrenchCover(this.x, this.y, 260);
         if (trenchCov) {
@@ -1857,9 +1949,7 @@ export class GermanSoldier {
       const baseSpeed = this.aiState === AI_STATE.RETREATING || this.aiState === AI_STATE.RUNNING ? 56 : 42;
       const spd = baseSpeed * (this.wounded ? 0.55 : 1.0);
 
-      if (dist <= Math.max(6, spd * dt)) {
-        this.x = activeTarget.x;
-        this.y = activeTarget.y;
+      if (dist <= Math.max(10, spd * dt)) {
         if (!this.moveTarget && this._aiWaypoints.length > 1) {
           this._aiWaypoints.shift();
           return;
@@ -1878,12 +1968,20 @@ export class GermanSoldier {
         const moveDist = spd * dt;
         const steps = Math.max(1, Math.ceil(moveDist / 6));
         const stepDist = moveDist / steps;
-        const ux = dx / dist;
-        const uy = dy / dist;
+        const sep = computeSoldierSeparation(this, dx / dist, dy / dist, aiContext);
+        const ux = sep.ux;
+        const uy = sep.uy;
 
         for (let sIdx = 0; sIdx < steps; sIdx++) {
+          const prevX = this.x;
+          const prevY = this.y;
           this.x += ux * stepDist;
           this.y += uy * stepDist;
+          if (environment && typeof environment.resolveInfantryMovement === 'function') {
+            const envRes = environment.resolveInfantryMovement(prevX, prevY, this.x, this.y, this.hitboxRadius);
+            this.x = envRes.x;
+            this.y = envRes.y;
+          }
           const cleared = this._keepClearOfTargets(this.x, this.y, this.hitboxRadius + 3, tanks);
           this.x = cleared.x;
           this.y = cleared.y;

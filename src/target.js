@@ -1083,7 +1083,11 @@ export class PanzerIIITarget {
         moveGoal = lkp;
       }
     } else if (detState === DETECTION_STATE.UNAWARE) {
-      if (this.assaultObjective) {
+      if (this.holdPosition) {
+        if (Math.hypot(this.holdPosition.x - this.x, this.holdPosition.y - this.y) > 45) {
+          moveGoal = this.holdPosition;
+        }
+      } else if (this.assaultObjective) {
         if (Math.hypot(this.assaultObjective.x - this.x, this.assaultObjective.y - this.y) > 95) {
           moveGoal = this.assaultObjective;
         }

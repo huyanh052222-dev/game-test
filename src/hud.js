@@ -205,7 +205,12 @@ export class HUD {
     this.elEmpAmmo = document.getElementById('hud-emp-ammo');
     this.elEmpCrew = document.getElementById('hud-emp-crew');
     this.elEmpHp = document.getElementById('hud-emp-hp');
+    this.elEmpProf = document.getElementById('hud-emp-prof');
+    this.elEmpAim = document.getElementById('hud-emp-aim');
     this.elEmpControls = document.getElementById('hud-emp-controls');
+    this.elTakeoverPrompt = document.getElementById('hud-takeover-prompt');
+    this.elTakeoverSub = document.getElementById('hud-takeover-sub');
+    this.elTakeoverBar = document.getElementById('hud-takeover-bar');
     this.elSandboxPanel = document.getElementById('hud-sandbox-panel');
     this.elSbEntityCount = document.getElementById('sb-entity-count');
     this.elTutPanel = document.getElementById('hud-tutorial-panel');
@@ -457,11 +462,26 @@ export class HUD {
     const isCustomBattle = Boolean(controlCtx && controlCtx.gameMode === 'custom_battle');
     const customPoss = isCustomBattle && controlCtx.customPossession ? controlCtx.customPossession : null;
     const panzerPlayer = controlCtx && controlCtx.playerPanzer ? controlCtx.playerPanzer : null;
-    const contextKind = isCustomBattle
-      ? (customPoss && customPoss.mode !== 'SPECTATOR' && customPoss.entity ? customPoss.kind : 'SPECTATOR')
-      : (panzerPlayer
-          ? 'PANZER_PLAYER'
-          : (controlCtx && controlCtx.controlMode === 'INFANTRY_CONTROL' && controlCtx.controlledSoldier ? 'INFANTRY' : 'T34_85'));
+    const takenEmp = controlCtx && controlCtx.takenEmplacement ? controlCtx.takenEmplacement : null;
+    const contextKind =
+      controlCtx?.controlMode === 'EMPLACEMENT_CONTROL' && takenEmp
+        ? takenEmp.kind
+        : isCustomBattle
+          ? (customPoss && customPoss.mode !== 'SPECTATOR' && customPoss.entity ? customPoss.kind : 'SPECTATOR')
+          : (panzerPlayer
+              ? 'PANZER_PLAYER'
+              : (controlCtx && controlCtx.controlMode === 'INFANTRY_CONTROL' && controlCtx.controlledSoldier ? 'INFANTRY' : 'T34_85'));
+
+    if (this.elTakeoverPrompt) {
+      const prompt = controlCtx?.emplacementPrompt;
+      if (prompt && contextKind === 'INFANTRY') {
+        this.elTakeoverPrompt.classList.remove('hidden');
+        if (this.elTakeoverSub) this.elTakeoverSub.textContent = prompt.label || '';
+        if (this.elTakeoverBar) this.elTakeoverBar.style.width = `${Math.round((prompt.progress || 0) * 100)}%`;
+      } else {
+        this.elTakeoverPrompt.classList.add('hidden');
+      }
+    }
 
     const showTankHud = contextKind === 'T34_85' || contextKind === 'PANZER_III';
     const showInfantryHud = contextKind === 'INFANTRY';
@@ -573,11 +593,11 @@ export class HUD {
     if (this.elEmplacementPanel) {
       const emp = contextKind === 'PANZER_PLAYER'
         ? panzerPlayer
-        : (showEmplacementHud && customPoss ? customPoss.entity : null);
+        : (takenEmp?.entity || (showEmplacementHud && customPoss ? customPoss.entity : null));
       const isEmp = Boolean(showEmplacementHud && emp);
       this.elEmplacementPanel.classList.toggle('hidden', !isEmp);
       if (isEmp) {
-        this._updateEmplacementHud(contextKind, emp);
+        this._updateEmplacementHud(contextKind, emp, takenEmp);
       }
     }
 
@@ -827,9 +847,13 @@ export class HUD {
     }
   }
 
-  _updateEmplacementHud(kind, emp) {
+  _updateEmplacementHud(kind, emp, takenEmp = null) {
     if (kind === 'ZIS3') {
-      if (this.elEmpTitle) this.elEmpTitle.textContent = '76MM ZIS-3 FIELD GUN';
+      const status = typeof emp.getHudStatus === 'function' ? emp.getHudStatus() : null;
+      const roleTag = takenEmp?.role || emp.playerRole || '';
+      if (this.elEmpTitle) {
+        this.elEmpTitle.textContent = roleTag ? `76MM ZIS-3 • ${roleTag}` : '76MM ZIS-3 FIELD GUN';
+      }
       const selAmmo = emp.selectedAmmoId || 'BR350A';
       const selCount = emp.ammo && emp.ammo[selAmmo] !== undefined ? emp.ammo[selAmmo] : 0;
       if (this.elEmpWeapon) this.elEmpWeapon.textContent = `SHELL: ${selAmmo} (${selCount})`;
@@ -851,11 +875,24 @@ export class HUD {
           this.elEmpState.className = 'badge badge-ok';
         }
       }
-      const aliveCrew = typeof emp.getCrewAliveCount === 'function' ? emp.getCrewAliveCount() : 3;
+      const aliveCrew = status ? status.crewAlive : (typeof emp.getCrewAliveCount === 'function' ? emp.getCrewAliveCount() : 3);
       if (this.elEmpCrew) this.elEmpCrew.textContent = `CREW: ${aliveCrew} / 3`;
       if (this.elEmpHp) this.elEmpHp.textContent = `HP: ${Math.max(0, Math.round(emp.hp || 0))}`;
-      if (this.elEmpControls) this.elEmpControls.textContent = 'A/D AIM • 1-6 SHELLS • SPACE FIRE • V/ESC SPECTATOR';
+      if (this.elEmpProf) {
+        const pct = status?.proficiencyPct ?? 100;
+        this.elEmpProf.textContent = `PROFICIENCY: ${pct}% (HIT ${status?.hitProbPct ?? 90}%)`;
+      }
+      if (this.elEmpAim) {
+        const deg = status?.gunAngleDeg ?? Math.round((((emp.gunAngle || 0) * 180) / Math.PI + 360) % 360);
+        this.elEmpAim.textContent = `AIM: ${deg}°`;
+      }
+      if (this.elEmpControls) {
+        this.elEmpControls.textContent = takenEmp
+          ? 'A/D AIM • 1-6 SHELLS • SPACE FIRE • [G] LEAVE POSITION'
+          : 'A/D AIM • 1-6 SHELLS • SPACE FIRE • V/ESC SPECTATOR';
+      }
     } else if (kind === 'DSHK') {
+      const status = typeof emp.getHudStatus === 'function' ? emp.getHudStatus() : null;
       if (this.elEmpTitle) this.elEmpTitle.textContent = '12.7MM DSHK HEAVY MG';
       if (this.elEmpWeapon) this.elEmpWeapon.textContent = '12.7×108MM BELT';
       if (this.elEmpAmmo) {
@@ -866,16 +903,29 @@ export class HUD {
         }
       }
       const gunner = emp.operator || emp.gunner || null;
-      const gunnerAlive = Boolean(gunner && gunner.alive && gunner.combatCapable !== false);
+      const gunnerAlive = Boolean(emp.isPlayerPossessed || (gunner && gunner.alive && gunner.combatCapable !== false));
       if (this.elEmpState) {
         this.elEmpState.textContent = gunnerAlive ? 'OPERATIONAL' : 'UNMANNED';
         this.elEmpState.className = gunnerAlive ? 'badge badge-ok' : 'badge badge-danger';
       }
       if (this.elEmpCrew) {
-        this.elEmpCrew.textContent = `GUNNER: ${gunnerAlive ? 'ACTIVE' : 'DOWN'}`;
+        const ctrlTag = status?.controllerType || (emp.isPlayerPossessed ? 'PLAYER' : 'ACTIVE');
+        this.elEmpCrew.textContent = `GUNNER: ${gunnerAlive ? `${ctrlTag} (1/1)` : 'DOWN (0/1)'}`;
       }
       if (this.elEmpHp) this.elEmpHp.textContent = `HP: ${Math.max(0, Math.round(emp.hp || 140))}`;
-      if (this.elEmpControls) this.elEmpControls.textContent = 'A/D AIM • SPACE FIRE BURST • V/ESC SPECTATOR';
+      if (this.elEmpProf) {
+        const pct = status?.proficiencyPct ?? (emp.isPlayerPossessed ? 80 : 70);
+        this.elEmpProf.textContent = `PROFICIENCY: ${pct}% (HIT ${status?.hitProbPct ?? pct}%)`;
+      }
+      if (this.elEmpAim) {
+        const deg = status?.gunAngleDeg ?? Math.round((((emp.gunAngle || 0) * 180) / Math.PI + 360) % 360);
+        this.elEmpAim.textContent = `AIM: ${deg}°`;
+      }
+      if (this.elEmpControls) {
+        this.elEmpControls.textContent = takenEmp
+          ? 'A/D AIM • SPACE FIRE • R RELOAD • [G] LEAVE POSITION'
+          : 'A/D AIM • SPACE FIRE BURST • V/ESC SPECTATOR';
+      }
     } else if (kind === 'PANZER_PLAYER') {
       if (this.elEmpTitle) this.elEmpTitle.textContent = 'PANZER III AUSF. L (5 CM KWK 39)';
       const sel = emp.selectedAmmoId || 'PZGR39_50';
@@ -979,8 +1029,24 @@ export class HUD {
     }
   }
 
+  _loadSavedCustomConfig() {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('t34_custom_battle_cfg_v1') : null;
+      if (raw) return validateCustomConfig(JSON.parse(raw)).config;
+    } catch {}
+    return createDefaultCustomConfig();
+  }
+
+  _saveCustomConfig() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('t34_custom_battle_cfg_v1', JSON.stringify(this._customConfig));
+      }
+    } catch {}
+  }
+
   _initCustomBattleUI() {
-    this._customConfig = createDefaultCustomConfig();
+    this._customConfig = this._loadSavedCustomConfig();
     this.onStartCustomBattle = null;
     this.onReconfigureCustomBattle = null;
     this.onReturnToSpectator = null;
@@ -1000,6 +1066,8 @@ export class HUD {
     this.elCbMap = document.getElementById('cb-map-select');
     this.elCbDeploy = document.getElementById('cb-deploy-select');
     this.elCbDist = document.getElementById('cb-dist-select');
+    this.elCbSovBehavior = document.getElementById('cb-soviet-behavior');
+    this.elCbGerBehavior = document.getElementById('cb-germany-behavior');
     this.elCbValMsg = document.getElementById('cb-validation-msg');
 
     this.elCbSovTanks = document.getElementById('cb-sov-tanks');
@@ -1039,13 +1107,24 @@ export class HUD {
 
     this.elCbMap?.addEventListener('change', (e) => {
       this._customConfig.map = e.target.value;
+      this._saveCustomConfig();
       this._syncCustomValidation();
     });
     this.elCbDeploy?.addEventListener('change', (e) => {
       this._customConfig.deployment = e.target.value;
+      this._saveCustomConfig();
     });
     this.elCbDist?.addEventListener('change', (e) => {
       this._customConfig.distance = e.target.value;
+      this._saveCustomConfig();
+    });
+    this.elCbSovBehavior?.addEventListener('change', (e) => {
+      this._customConfig.sovietBehavior = e.target.value;
+      this._saveCustomConfig();
+    });
+    this.elCbGerBehavior?.addEventListener('change', (e) => {
+      this._customConfig.germanyBehavior = e.target.value;
+      this._saveCustomConfig();
     });
 
     this.elCustomStart?.addEventListener('click', () => {
@@ -1054,6 +1133,7 @@ export class HUD {
         this._syncCustomValidation();
         return;
       }
+      this._saveCustomConfig();
       this.elCustomModal?.classList.add('hidden');
       this.onStartCustomBattle?.(check.config);
       this.elCustomStart.blur();
@@ -1117,6 +1197,7 @@ export class HUD {
         const delta = btn.classList.contains('cb-inc') ? 1 : -1;
         const cur = this._customConfig[fk][uid] ?? 0;
         this._customConfig[fk][uid] = Math.max(def.min, Math.min(def.max, cur + delta));
+        this._saveCustomConfig();
         this._renderCustomBattleForm();
       });
     }
@@ -1128,6 +1209,8 @@ export class HUD {
     if (this.elCbMap) this.elCbMap.value = this._customConfig.map;
     if (this.elCbDeploy) this.elCbDeploy.value = this._customConfig.deployment;
     if (this.elCbDist) this.elCbDist.value = this._customConfig.distance;
+    if (this.elCbSovBehavior) this.elCbSovBehavior.value = this._customConfig.sovietBehavior || 'hold';
+    if (this.elCbGerBehavior) this.elCbGerBehavior.value = this._customConfig.germanyBehavior || 'attack';
     this._syncCustomValidation();
   }
 

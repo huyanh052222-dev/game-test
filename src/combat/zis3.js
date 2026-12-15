@@ -10,6 +10,7 @@
 import { AMMO_TYPES, interpolatePenetration } from './projectileData.js';
 import { CONFIG } from '../config.js';
 import { AI_STATE } from '../infantry.js';
+import { getArtilleryProficiency } from './crewReplacement.js?v=33';
 
 function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -75,11 +76,32 @@ export class ZiS3FieldGun {
     return n;
   }
 
+  getProficiency() {
+    return getArtilleryProficiency(this);
+  }
+
   get operational() {
     if (this.destroyed) return false;
+    if (this.isPlayerPossessed) return true;
     const cmdOk = Boolean(this.crew.COMMANDER?.alive && this.crew.COMMANDER?.combatCapable !== false);
     const gnrOk = Boolean(this.crew.GUNNER?.alive && this.crew.GUNNER?.combatCapable !== false);
     return (cmdOk || gnrOk) && this.getCrewAliveCount() >= 2;
+  }
+
+  _computeBallisticShotAngle(aimAngle, target, hitProb) {
+    if (!target) {
+      const spread = 0.008 / Math.max(0.30, hitProb / 0.90);
+      return aimAngle + (Math.random() - 0.5) * spread;
+    }
+    const dist = Math.max(60, Math.hypot(target.x - this.x, target.y - this.y));
+    const targetRadius = typeof target.getOBB === 'function' ? 24 : 13;
+    const hitCone = Math.atan2(targetRadius, dist);
+    if (Math.random() < hitProb) {
+      return aimAngle + (Math.random() - 0.5) * hitCone * 1.1;
+    }
+    const missSign = Math.random() < 0.5 ? -1 : 1;
+    const missOffset = hitCone * 1.4 + Math.random() * 0.042;
+    return aimAngle + missSign * missOffset;
   }
 
   getTotalAmmo() {
@@ -277,13 +299,11 @@ export class ZiS3FieldGun {
       return;
     }
 
-    // Reload timer (7.0s nominal; slowed if loader is wounded or absent)
+    const prof = this.getProficiency();
+
+    // Reload timer (7.0s nominal; scaled by crew proficiency)
     if (this.reloadTimer > 0) {
-      const loader = this.crew.LOADER;
-      const loaderAlive = Boolean(loader && loader.alive && loader.combatCapable !== false);
-      let reloadRate = 1.0;
-      if (!loaderAlive) reloadRate = 0.54;
-      else if (loader.wounded) reloadRate = 0.62;
+      const reloadRate = prof.reloadSpeedMult;
 
       this.reloadTimer = Math.max(0, this.reloadTimer - dt * reloadRate);
       if (sound) {
@@ -313,7 +333,7 @@ export class ZiS3FieldGun {
       }
       const turnDir = (inp.isAnyDown('KeyD', 'KeyE', 'ArrowRight') ? 1 : 0) - (inp.isAnyDown('KeyA', 'KeyQ', 'ArrowLeft') ? 1 : 0);
       if (turnDir !== 0) {
-        const nextAng = this.gunAngle + turnDir * 0.65 * dt;
+        const nextAng = this.gunAngle + turnDir * (0.65 * Math.max(0.35, prof.traverseSpeedMult)) * dt;
         const clamped = this.baseAngle + Math.max(-this.arcHalfAngle, Math.min(this.arcHalfAngle, normalizeAngle(nextAng - this.baseAngle)));
         this.gunAngle = clamped;
       }
@@ -327,7 +347,8 @@ export class ZiS3FieldGun {
           this.ammo[ammoId] -= 1;
           const mx = this.x + Math.cos(this.gunAngle) * 52;
           const my = this.y + Math.sin(this.gunAngle) * 52;
-          projectiles.spawnArtilleryShell(mx, my, this.gunAngle, ammoId, this.faction, this);
+          const shotAngle = this._computeBallisticShotAngle(this.gunAngle, null, prof.hitProb);
+          projectiles.spawnArtilleryShell(mx, my, shotAngle, ammoId, this.faction, this);
           particles?.spawnCannonMuzzleBlast?.(mx, my, this.gunAngle);
           sound?.playCannon?.();
           this._recoil = 8.5;
@@ -369,7 +390,7 @@ export class ZiS3FieldGun {
     const desiredAngle = Math.atan2(this._target.y - this.y, this._target.x - this.x);
     const clampedDesired = this.baseAngle + Math.max(-this.arcHalfAngle, Math.min(this.arcHalfAngle, normalizeAngle(desiredAngle - this.baseAngle)));
     const diff = normalizeAngle(clampedDesired - this.gunAngle);
-    const traverseRate = 0.55; // Handwheel traverse (~31 deg/s)
+    const traverseRate = 0.55 * prof.traverseSpeedMult; // Handwheel traverse scaled by crew proficiency
     const step = traverseRate * dt;
     if (Math.abs(diff) <= step) {
       this.gunAngle = clampedDesired;
@@ -392,8 +413,8 @@ export class ZiS3FieldGun {
         this.ammo[ammoId] -= 1;
         const mx = this.x + Math.cos(this.gunAngle) * 52;
         const my = this.y + Math.sin(this.gunAngle) * 52;
-        const spread = (Math.random() - 0.5) * 0.016;
-        projectiles.spawnArtilleryShell(mx, my, this.gunAngle + spread, ammoId, this.faction, this);
+        const shotAngle = this._computeBallisticShotAngle(this.gunAngle, this._target, prof.hitProb);
+        projectiles.spawnArtilleryShell(mx, my, shotAngle, ammoId, this.faction, this);
         particles?.spawnCannonMuzzleBlast?.(mx, my, this.gunAngle);
         sound?.playCannon?.();
         this._recoil = 8.5;
@@ -407,11 +428,14 @@ export class ZiS3FieldGun {
   }
 
   getHudStatus() {
-    const aliveCount = this.getCrewAliveCount();
+    const prof = this.getProficiency();
+    const aliveCount = prof.crewAlive;
     const roleState = (r) => {
+      if (this.isPlayerPossessed && (this.playerRole || 'GUNNER') === r) return 'PLAYER';
       const c = this.crew[r];
       if (!c || !c.alive) return 'KIA';
       if (c.combatCapable === false) return 'DOWN';
+      if (c.isReplacementCrew) return c.wounded ? 'REP/WND' : 'REP';
       return c.wounded ? 'WND' : 'OK';
     };
     return {
@@ -423,6 +447,10 @@ export class ZiS3FieldGun {
       reloadDuration: this.reloadDuration,
       reloadProgress: this.reloadTimer > 0 ? Math.max(0, Math.min(1, 1 - this.reloadTimer / this.reloadDuration)) : 1,
       reloading: this.reloadTimer > 0,
+      gunAngleDeg: Math.round(((this.gunAngle * 180) / Math.PI + 360) % 360),
+      proficiency: prof,
+      proficiencyPct: prof.efficiencyPct,
+      hitProbPct: Math.round(prof.hitProb * 100),
       crewAlive: aliveCount,
       crewTotal: 3,
       crewRoles: {

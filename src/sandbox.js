@@ -5,10 +5,11 @@
  * ballistics, collision, and combat testing.
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier } from './infantry.js?v=21';
+import { GermanSoldier } from './infantry.js?v=34';
 import { PanzerIIITarget } from './target.js?v=20';
-import { HeavyMGPosition } from './combat/heavyMG.js?v=15';
-import { ZiS3FieldGun } from './combat/zis3.js?v=17';
+import { HeavyMGPosition } from './combat/heavyMG.js?v=33';
+import { ZiS3FieldGun } from './combat/zis3.js?v=33';
+import { findClearSoldierSpawn } from './combat/infantrySpacing.js?v=34';
 
 export const SANDBOX_ENTITY_DEFS = [
   { id: 'panzer_iii', label: 'Panzer III Ausf. L (Đức)', category: 'TANK' },
@@ -83,7 +84,14 @@ export class SimulationSandbox {
       } else if (type === 'sov_mosin' || type === 'sov_ppsh' || type === 'ger_kar98k') {
         const isGer = type === 'ger_kar98k';
         const weaponId = type === 'sov_ppsh' ? 'PPSH_41' : (isGer ? 'KAR98K' : 'MOSIN_1891_30');
-        const soldier = new GermanSoldier(this._nextId++, sx, sy, facingAngle, {
+        const clearPos = findClearSoldierSpawn(sx, sy, {
+          infantry,
+          tanks: targets,
+          heavyMGs,
+          artilleryGuns,
+          environment,
+        });
+        const soldier = new GermanSoldier(this._nextId++, clearPos.x, clearPos.y, facingAngle, {
           faction: isGer ? 'german' : 'soviet',
           uniformStyle: 'infantry',
           weaponId,

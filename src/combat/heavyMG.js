@@ -5,6 +5,7 @@
  * - Reuses the existing T-34-85 DT machine-gun audio reference via sound.playDShKShot().
  */
 import { AMMO_TYPES } from './projectileData.js';
+import { getHmgProficiency } from './crewReplacement.js?v=33';
 
 function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -47,12 +48,55 @@ export class HeavyMGPosition {
   }
 
   get operational() {
+    if (this.destroyed) return false;
+    if (this.isPlayerPossessed) return true;
     return Boolean(
-      !this.destroyed &&
       this.operator &&
       this.operator.alive &&
       this.operator.combatCapable !== false
     );
+  }
+
+  getProficiency() {
+    return getHmgProficiency(this);
+  }
+
+  _computeBallisticShotAngle(aimAngle, target, hitProb) {
+    if (!target) {
+      // Player manual fire: tight 80%-grade dispersion cone
+      const maxSpread = hitProb >= 0.8 ? 0.022 : hitProb >= 0.7 ? 0.038 : 0.088;
+      return aimAngle + (Math.random() - 0.5) * maxSpread;
+    }
+    const dist = Math.max(40, Math.hypot(target.x - this.x, target.y - this.y));
+    const targetRadius = target.halfWidth ? Math.min(28, target.halfWidth * 0.55) : 12;
+    const hitCone = Math.atan2(targetRadius, dist);
+    if (Math.random() < hitProb) {
+      return aimAngle + (Math.random() - 0.5) * hitCone * 1.35;
+    }
+    const missSign = Math.random() < 0.5 ? -1 : 1;
+    const missOffset = hitCone * 1.45 + Math.random() * 0.065;
+    return aimAngle + missSign * missOffset;
+  }
+
+  getHudStatus() {
+    const prof = this.getProficiency();
+    return {
+      designation: '12.7MM DSHK HEAVY MG',
+      beltAmmo: this.beltAmmo,
+      reserveAmmo: this.reserveAmmo,
+      reloading: this.reloading,
+      reloadTimer: this.reloadTimer,
+      reloadDuration: this.reloadDuration,
+      gunAngleDeg: Math.round(((this.gunAngle * 180) / Math.PI + 360) % 360),
+      proficiencyPct: prof.proficiencyPct,
+      hitProbPct: Math.round(prof.hitProb * 100),
+      controllerType: prof.controllerType,
+      operatorAlive: prof.operatorAlive,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      destroyed: this.destroyed,
+      operational: this.operational,
+    };
   }
 
   takeDamage(dmg, particles = null) {
@@ -193,7 +237,8 @@ export class HeavyMGPosition {
         this.beltAmmo -= 1;
         this._recoil = 3.2;
         this._muzzleFlash = 0.045;
-        const shotAngle = this.gunAngle + (Math.random() - 0.5) * 0.036;
+        const prof = this.getProficiency();
+        const shotAngle = this._computeBallisticShotAngle(this.gunAngle, null, prof.hitProb);
         const mx = this.x + Math.cos(this.gunAngle) * 28;
         const my = this.y + Math.sin(this.gunAngle) * 28;
         if (typeof projectiles.spawnRifleBullet === 'function') {
@@ -261,8 +306,8 @@ export class HeavyMGPosition {
         this._recoil = 3.2;
         this._muzzleFlash = 0.045;
 
-        const spread = (Math.random() - 0.5) * 0.044;
-        const shotAngle = this.gunAngle + spread;
+        const prof = this.getProficiency();
+        const shotAngle = this._computeBallisticShotAngle(this.gunAngle, this._target, prof.hitProb);
         const mx = this.x + Math.cos(this.gunAngle) * 28;
         const my = this.y + Math.sin(this.gunAngle) * 28;
 

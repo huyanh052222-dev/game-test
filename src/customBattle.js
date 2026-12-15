@@ -3,10 +3,16 @@
  * Completely isolated from Simulation, Firing Range, and Soviet Trench Defense modes.
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier } from './infantry.js?v=21';
+import { GermanSoldier } from './infantry.js?v=34';
 import { PanzerIIITarget } from './target.js?v=16';
-import { HeavyMGPosition } from './combat/heavyMG.js?v=15';
-import { ZiS3FieldGun } from './combat/zis3.js?v=17';
+import { HeavyMGPosition } from './combat/heavyMG.js?v=33';
+import { ZiS3FieldGun } from './combat/zis3.js?v=33';
+import { findClearSoldierSpawn } from './combat/infantrySpacing.js?v=34';
+
+export const TACTICAL_BEHAVIOR = {
+  HOLD: 'hold',
+  ATTACK: 'attack',
+};
 
 export const CUSTOM_UNIT_DEFS = {
   soviet: [
@@ -132,6 +138,8 @@ export function createDefaultCustomConfig() {
   return {
     soviet: { t34_85: 0, zis3: 0, sov_mosin: 0, sov_ppsh: 0, dshk: 0 },
     germany: { panzer_iii: 0, ger_kar98k: 0 },
+    sovietBehavior: TACTICAL_BEHAVIOR.HOLD,
+    germanyBehavior: TACTICAL_BEHAVIOR.ATTACK,
     map: 'trench',
     deployment: 'opposing',
     distance: 'medium',
@@ -147,6 +155,8 @@ export function validateCustomConfig(cfg) {
   const clean = {
     soviet: {},
     germany: {},
+    sovietBehavior: cfg?.sovietBehavior === TACTICAL_BEHAVIOR.ATTACK ? TACTICAL_BEHAVIOR.ATTACK : TACTICAL_BEHAVIOR.HOLD,
+    germanyBehavior: cfg?.germanyBehavior === TACTICAL_BEHAVIOR.HOLD ? TACTICAL_BEHAVIOR.HOLD : TACTICAL_BEHAVIOR.ATTACK,
     map: ['trench', 'natural', 'simulation'].includes(cfg?.map) ? cfg.map : 'trench',
     deployment: ['opposing', 'flanking', 'random'].includes(cfg?.deployment) ? cfg.deployment : 'opposing',
     distance: ['close', 'medium', 'long'].includes(cfg?.distance) ? cfg.distance : 'medium',
@@ -261,11 +271,22 @@ export function spawnCustomBattle(rawConfig, {
 
   // 1. Soviet T-34-85 Tanks (all start under AI control so player begins in SPECTATOR mode)
   const hasPlayerTank = false;
+  const sovBehavior = config.sovietBehavior || TACTICAL_BEHAVIOR.HOLD;
+  const gerBehavior = config.germanyBehavior || TACTICAL_BEHAVIOR.ATTACK;
+  const sovietTanks = [];
   for (let i = 0; i < config.soviet.t34_85; i++) {
     const lateral = (i - (config.soviet.t34_85 - 1) * 0.5) * 185;
     const tx = clampWorld(sovCenter.x + sovPerpX * lateral, w);
     const ty = clampWorld(sovCenter.y + sovPerpY * lateral, h);
     const aiTank = reinforcements.spawnDefenseTank(tx, ty, sovFacing, { x: tx, y: ty });
+    aiTank.tacticalBehavior = sovBehavior;
+    if (sovBehavior === TACTICAL_BEHAVIOR.ATTACK) {
+      aiTank.assaultObjective = {
+        x: clampWorld(gerCenter.x + gerPerpX * lateral * 0.5, w),
+        y: clampWorld(gerCenter.y + gerPerpY * lateral * 0.5, h),
+      };
+    }
+    sovietTanks.push(aiTank);
     allTanks.push(aiTank);
   }
 
@@ -275,10 +296,16 @@ export function spawnCustomBattle(rawConfig, {
     const tx = clampWorld(gerCenter.x + gerPerpX * lateral, w);
     const ty = clampWorld(gerCenter.y + gerPerpY * lateral, h);
     const pz = new PanzerIIITarget(tx, ty, gerFacing, { combatEnabled: true });
-    pz.assaultObjective = {
-      x: clampWorld(sovCenter.x + sovPerpX * lateral * 0.5, w),
-      y: clampWorld(sovCenter.y + sovPerpY * lateral * 0.5, h),
-    };
+    pz.tacticalBehavior = gerBehavior;
+    if (gerBehavior === TACTICAL_BEHAVIOR.ATTACK) {
+      pz.assaultObjective = {
+        x: clampWorld(sovCenter.x + sovPerpX * lateral * 0.5, w),
+        y: clampWorld(sovCenter.y + sovPerpY * lateral * 0.5, h),
+      };
+    } else {
+      pz.holdPosition = { x: tx, y: ty };
+      pz.assaultObjective = null;
+    }
     targets.push(pz);
     allTanks.push(pz);
   }
@@ -368,16 +395,33 @@ export function spawnCustomBattle(rawConfig, {
     const col = (i % 6) - 2.5;
     let sx = clampWorld(sovCenter.x + Math.cos(sovFacing) * (175 + row * 42) + sovPerpX * col * 42, w);
     let sy = clampWorld(sovCenter.y + Math.sin(sovFacing) * (175 + row * 42) + sovPerpY * col * 42, h);
-    if (!isClearOfEnvironment(sx, sy, 16, environment, allTanks)) {
-      sx = clampWorld(sx + sovPerpX * 35, w);
-      sy = clampWorld(sy + sovPerpY * 35, h);
-    }
+    const clearSov = findClearSoldierSpawn(sx, sy, {
+      infantry,
+      tanks: allTanks,
+      heavyMGs,
+      artilleryGuns,
+      environment,
+    });
+    sx = clearSov.x;
+    sy = clearSov.y;
+    const escort = sovBehavior === TACTICAL_BEHAVIOR.ATTACK && sovietTanks.length > 0
+      ? sovietTanks[i % sovietTanks.length]
+      : null;
     const soldier = new GermanSoldier(nextId++, sx, sy, sovFacing, {
       faction: 'soviet',
       uniformStyle: 'infantry',
       weaponId: sovWeaponQueue[i],
       combatEnabled: true,
       customBattleMode: true,
+      tacticalBehavior: sovBehavior,
+      holdPosition: { x: sx, y: sy, angle: sovFacing },
+      assaultOrder: sovBehavior === TACTICAL_BEHAVIOR.ATTACK ? {
+        targetX: gerCenter.x,
+        targetY: gerCenter.y,
+        escortTank: escort,
+        lateralOffset: col * 0.25,
+        depthOffset: row * 34,
+      } : null,
     });
     soldier.customBattleInfantry = true;
     infantry.push(soldier);
@@ -389,24 +433,33 @@ export function spawnCustomBattle(rawConfig, {
     const col = (i % 6) - 2.5;
     let gx = clampWorld(gerCenter.x + Math.cos(gerFacing) * (135 + row * 42) + gerPerpX * col * 42, w);
     let gy = clampWorld(gerCenter.y + Math.sin(gerFacing) * (135 + row * 42) + gerPerpY * col * 42, h);
-    if (!isClearOfEnvironment(gx, gy, 16, environment, allTanks)) {
-      gx = clampWorld(gx + gerPerpX * 35, w);
-      gy = clampWorld(gy + gerPerpY * 35, h);
-    }
-    const escort = targets.length > 0 ? targets[i % targets.length] : null;
+    const clearGer = findClearSoldierSpawn(gx, gy, {
+      infantry,
+      tanks: allTanks,
+      heavyMGs,
+      artilleryGuns,
+      environment,
+    });
+    gx = clearGer.x;
+    gy = clearGer.y;
+    const escort = gerBehavior === TACTICAL_BEHAVIOR.ATTACK && targets.length > 0
+      ? targets[i % targets.length]
+      : null;
     const soldier = new GermanSoldier(nextId++, gx, gy, gerFacing, {
       faction: 'german',
       uniformStyle: 'infantry',
       weaponId: 'KAR98K',
       combatEnabled: true,
       customBattleMode: true,
-      assaultOrder: {
+      tacticalBehavior: gerBehavior,
+      holdPosition: { x: gx, y: gy, angle: gerFacing },
+      assaultOrder: gerBehavior === TACTICAL_BEHAVIOR.ATTACK ? {
         targetX: sovCenter.x,
         targetY: sovCenter.y,
         escortTank: escort,
-        lateralOffset: (col * 0.25),
+        lateralOffset: col * 0.25,
         depthOffset: row * 34,
-      },
+      } : null,
     });
     soldier.customBattleInfantry = true;
     infantry.push(soldier);

@@ -1459,13 +1459,13 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   background: #000000;
   opacity: 0;
   pointer-events: none;
-  z-index: 850;
+  z-index: 40; /* above canvas/HUD, below #game-menu-root (45) so the Victory screen stays visible */
   transition: opacity 2000ms linear;
 }
 
 .victory-fade-curtain.active {
   opacity: 1;
-  pointer-events: all;
+  pointer-events: none;
 }
 
 .menu-vignette {

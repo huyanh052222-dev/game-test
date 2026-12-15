@@ -5,6 +5,8 @@
  * Activated in CUSTOM_BATTLE mode (and exposed for unit tests) without altering other modes.
  */
 
+import { computeSoldierSeparation } from './infantrySpacing.js?v=34';
+
 export function createSoldierInventory(soldier, options = {}) {
   const wId = soldier.weaponCfg?.id || (soldier.faction === 'soviet' ? 'MOSIN_1891_30' : 'KAR98K');
   let hasBayonet = false;
@@ -645,14 +647,15 @@ export function updateSoldierCQCAndThrowables(soldier, dt, aiContext, throwableM
       soldier.baseAngle = ang;
 
       if (nearestDist > 25) {
-        // Charge forward with slight defensive weave
+        // Charge forward with slight defensive weave + separation steering
         const spd = (soldier.moveSpeed || 54) * 1.12;
         soldier._movePhase = (soldier._movePhase || 0) + dt * 11;
         inv.meleeDodgeOffset = Math.sin(soldier._movePhase * 1.4) * 2.2;
-        const perpX = -Math.sin(ang);
-        const perpY = Math.cos(ang);
-        soldier.x += Math.cos(ang) * spd * dt + perpX * inv.meleeDodgeOffset * dt * 2;
-        soldier.y += Math.sin(ang) * spd * dt + perpY * inv.meleeDodgeOffset * dt * 2;
+        const sep = computeSoldierSeparation(soldier, Math.cos(ang), Math.sin(ang), aiContext);
+        const perpX = -sep.uy;
+        const perpY = sep.ux;
+        soldier.x += sep.ux * spd * dt + perpX * inv.meleeDodgeOffset * dt * 2;
+        soldier.y += sep.uy * spd * dt + perpY * inv.meleeDodgeOffset * dt * 2;
       } else if (inv.meleeCooldown <= 0) {
         // Execute bayonet thrust
         inv.meleeCooldown = 0.85;

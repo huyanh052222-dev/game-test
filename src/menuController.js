@@ -123,6 +123,10 @@ export class MenuController {
           this.callbacks.onToggleAudio?.();
           this.render();
           break;
+        case 'cycle-quality':
+          this.callbacks.onCycleQuality?.();
+          this.render();
+          break;
         case 'toggle-menu-bgm':
           this.callbacks.onToggleBgm?.();
           this.render();
@@ -497,6 +501,10 @@ export class MenuController {
           </div>
           <div class="pc-settings-col">
             <div class="pc-col-title">ĐỒ HỌA & LUẬT CHIẾN ĐẤU</div>
+            <div class="pc-setting-row">
+              <span>CHẤT LƯỢNG ĐỒ HỌA (QUALITY)</span>
+              <button type="button" class="pc-pill-btn active" data-action="cycle-quality" title="AUTO tự điều chỉnh theo FPS">${String(snap.qualityMode || 'auto').toUpperCase()}${snap.qualityMode === 'auto' ? ' (' + String(snap.qualityLevel || '').toUpperCase() + ')' : ''}</button>
+            </div>
             <div class="pc-setting-row">
               <span>CHẾ ĐỘ ÁNH SÁNG (GRAPHICS)</span>
               <button type="button" class="pc-pill-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">${snap.nightMode ? 'NIGHT COMBAT' : 'DAYLIGHT'}</button>
