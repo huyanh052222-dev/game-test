@@ -4,7 +4,7 @@
  * hit flinch, natural collapse animation, and persistent ground blood pool.
  */
 import { CONFIG } from './config.js';
-import { RIFLE_WEAPONS } from './combat/projectileData.js';
+import { RIFLE_WEAPONS } from './combat/projectileData.js?v=63';
 import { DetectionTracker, DETECTION_STATE } from './combat/detection.js';
 import {
   createSoldierInventory,
@@ -204,6 +204,9 @@ export class GermanSoldier {
     this.assaultOrder = options.assaultOrder || null;
     this.tacticalBehavior = options.tacticalBehavior || (this.assaultOrder ? 'attack' : 'hold');
     this.holdPosition = options.holdPosition || null;
+    this.wavesSurvived = 0;
+    this.hasSurvivorGrenade = false;
+    this.snowLevel = 0;
     this._playerVx = 0;
     this._playerVy = 0;
     this._mouseWasDown = false;
@@ -231,6 +234,9 @@ export class GermanSoldier {
     this._aiWaypoints = [];
     this._peekTimer = 0;
     this._movePhase = 0;
+    this._movementState = 'Idle';
+    this._lowAmmoShowTimer = 0;
+    this._lowAmmoCooldownTimer = 0;
     this._threatAngle = angle;
 
     // Individual Weapon Assignment: explicit weaponId, else Soviet Tanker -> PPSh-41; Soviet Inf -> Mosin; German -> Kar98k
@@ -748,8 +754,98 @@ export class GermanSoldier {
     return bestRoute || null;
   }
 
-  _hasClearShot(targetX, targetY, tanks, infantry, environment) {
-    // 1. Large trees block LOS
+  getZSCombatProfile() {
+    const ZS_COMBAT_PX_PER_M = 4;
+    const isDp27 =
+      this.weaponId === 'DP_27' ||
+      this.weaponCfg?.id === 'DP_27' ||
+      this.zsUnitType === 'DP27';
+    const isPpsh =
+      !isDp27 &&
+      (this.weaponId === 'PPSH_41' ||
+        this.weaponCfg?.id === 'PPSH_41' ||
+        this.weaponCfg?.ammoId === 'SMG_762_25');
+    const usingPistol = Boolean(this.usingBackupPistol);
+    const baseMeters = usingPistol ? 50 : (isDp27 ? 500 : (isPpsh ? 150 : 800));
+    const baseGroundHit = usingPistol ? 0.60 : (isDp27 ? 0.70 : (isPpsh ? 0.65 : 0.75));
+    const isSniper = !isPpsh && !isDp27 && this.zsRank === 'SNIPER';
+    // Sniper was promoted from Veteran, so Veteran (+20%) and Sniper (+30%) stack additively
+    const isVeteran = !isPpsh && !isDp27 && (this.zsRank === 'VETERAN' || this.zsRank === 'SNIPER');
+    const onWatchtower = Boolean(this._zsWatchtowerId && !this._zsClimbing);
+    const inTrench = Boolean(this.inTrench && !onWatchtower);
+
+    // Additive Accuracy Formula: min(1.0, Base + Veteran(+0.20) + Sniper(+0.30) + Trench(+0.05))
+    let additiveBonuses = 0;
+    if (isVeteran) additiveBonuses += 0.20;
+    if (isSniper) additiveBonuses += 0.30;
+    if (inTrench) additiveBonuses += 0.05;
+    const stackedGroundAcc = Math.min(1.0, baseGroundHit + additiveBonuses);
+
+    // Pistol NEVER inherits Sniper 2x rifle damage or Sniper 10% headshot
+    const damageMultiplier = (!usingPistol && isSniper) ? 2 : 1;
+    const headshotChance = (!usingPistol && isSniper) ? 0.10 : null;
+
+    if (onWatchtower) {
+      const towerMeters = usingPistol ? 50 : (isDp27 ? 500 : (isPpsh ? 500 : 1200));
+      const effRangePx = towerMeters * ZS_COMBAT_PX_PER_M;
+      return {
+        mode: 'WATCHTOWER',
+        rank: this.zsRank || 'RIFLEMAN',
+        usingPistol,
+        detectionRangeMeters: towerMeters,
+        engagementRangeMeters: towerMeters,
+        detectionRangePx: effRangePx,
+        engagementRangePx: effRangePx,
+        hitProbability: stackedGroundAcc * 0.60,
+        damageMultiplier,
+        headshotChance,
+      };
+    }
+    if (this._zsLogisticsState === 'MovingToSupply' && !this._zsCarryingCrate) {
+      return {
+        mode: 'MOVING_TO_SUPPLY',
+        rank: this.zsRank || 'RIFLEMAN',
+        usingPistol,
+        detectionRangeMeters: baseMeters,
+        engagementRangeMeters: baseMeters,
+        detectionRangePx: baseMeters * ZS_COMBAT_PX_PER_M,
+        engagementRangePx: baseMeters * ZS_COMBAT_PX_PER_M,
+        hitProbability: stackedGroundAcc * 0.60,
+        damageMultiplier,
+        headshotChance,
+      };
+    }
+    if (inTrench) {
+      const trenchMeters = usingPistol ? 50 : baseMeters * 1.20;
+      return {
+        mode: 'TRENCH',
+        rank: this.zsRank || 'RIFLEMAN',
+        usingPistol,
+        detectionRangeMeters: trenchMeters,
+        engagementRangeMeters: trenchMeters,
+        detectionRangePx: trenchMeters * ZS_COMBAT_PX_PER_M,
+        engagementRangePx: trenchMeters * ZS_COMBAT_PX_PER_M,
+        hitProbability: stackedGroundAcc,
+        damageMultiplier,
+        headshotChance,
+      };
+    }
+    return {
+      mode: 'GROUND',
+      rank: this.zsRank || 'RIFLEMAN',
+      usingPistol,
+      detectionRangeMeters: baseMeters,
+      engagementRangeMeters: baseMeters,
+      detectionRangePx: baseMeters * ZS_COMBAT_PX_PER_M,
+      engagementRangePx: baseMeters * ZS_COMBAT_PX_PER_M,
+      hitProbability: stackedGroundAcc,
+      damageMultiplier,
+      headshotChance,
+    };
+  }
+
+  _hasClearShot(targetX, targetY, tanks, infantry, environment, zsMgr = null) {
+    // 1. Large trees & Zombie Survival trees/watchtowers block LOS
     if (environment && environment.obstacles) {
       for (const o of environment.obstacles) {
         if (o.kind !== 'large_tree' || o.state === 'FALLEN') continue;
@@ -762,14 +858,37 @@ export class GermanSoldier {
         if (Math.hypot(o.x - px, o.y - py) < o.trunkRadius) return false;
       }
     }
+    if (zsMgr) {
+      const dx = targetX - this.x;
+      const dy = targetY - this.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq > 0) {
+        for (const t of zsMgr.deadTrees || []) {
+          const proj = clamp(((t.x - this.x) * dx + (t.y - this.y) * dy) / lenSq, 0, 1);
+          const px = this.x + proj * dx;
+          const py = this.y + proj * dy;
+          if (Math.hypot(t.x - px, t.y - py) < (t.trunkRadius || 10)) return false;
+        }
+        for (const wt of zsMgr.watchtowers || []) {
+          if (!wt || wt.destroyed) continue;
+          if (this._zsWatchtowerId === wt.id && !this._zsClimbing) continue; // elevated soldier clears own tower railing
+          const proj = clamp(((wt.x - this.x) * dx + (wt.y - this.y) * dy) / lenSq, 0, 1);
+          const px = this.x + proj * dx;
+          const py = this.y + proj * dy;
+          if (Math.hypot(wt.x - px, wt.y - py) < (wt.radius || 22)) return false;
+        }
+      }
+    }
     // 2. Friendly tanks block LOS (prevent shooting through friendly armor)
     for (const t of tanks) {
       if (!t || t.faction !== this.faction || typeof t.getOBB !== 'function') continue;
       if (segmentIntersectsOBB(this.x, this.y, targetX, targetY, t.getOBB(), 2)) return false;
     }
-    // 3. Friendly infantry block LOS (prevent friendly fire)
+    // 3. Friendly infantry block LOS (prevent friendly fire on ground; elevated watchtower soldiers fire over ground & alongside deckmates)
+    const onTower = Boolean(this._zsWatchtowerId && !this._zsClimbing);
     for (const other of infantry) {
-      if (other === this || !other.alive || other.faction !== this.faction) continue;
+      if (!other || other === this || !other.alive || other.isZombie || other.faction !== this.faction) continue;
+      if (onTower && (!other._zsWatchtowerId || other._zsClimbing || other._zsWatchtowerId === this._zsWatchtowerId)) continue;
       const dx = targetX - this.x;
       const dy = targetY - this.y;
       const lenSq = dx * dx + dy * dy;
@@ -794,6 +913,7 @@ export class GermanSoldier {
       }
       return true;
     }
+    if (tgt.isZombie) return Boolean(tgt.active && tgt.alive);
     return !Array.isArray(infantry) || infantry.includes(tgt);
   }
 
@@ -835,9 +955,13 @@ export class GermanSoldier {
     return null;
   }
 
-  _findHostileTarget(tanks, infantry, environment, combatEnabled = false) {
-    const maxRange = this.weaponCfg.visualRangeMeters * CONFIG.TANK.PIXELS_PER_METER;
+  _findHostileTarget(tanks, infantry, environment, combatEnabled = false, zombiePool = null, zsMgr = null, towerReserved = null) {
+    const zsProfile = zombiePool ? this.getZSCombatProfile() : null;
+    const maxRange = zsProfile
+      ? zsProfile.engagementRangePx
+      : this.weaponCfg.visualRangeMeters * CONFIG.TANK.PIXELS_PER_METER;
     const canEngageTank = Boolean(this.weaponCfg?.antiVehicle);
+    const scanList = zombiePool ? zombiePool.queryRadius(this.x, this.y, maxRange) : infantry;
 
     if (combatEnabled && this.detection) {
       if (this.detection.state !== DETECTION_STATE.ENGAGING || !this.detection.target) {
@@ -846,21 +970,25 @@ export class GermanSoldier {
       const t = this.detection.target;
       if (this._isTargetValid(t, infantry, canEngageTank)) {
         const d = Math.hypot(t.x - this.x, t.y - this.y);
-        if (d <= maxRange && this._hasClearShot(t.x, t.y, tanks, infantry, environment)) {
+        const reservedElsewhere = towerReserved && towerReserved.get(t.id) && towerReserved.get(t.id) !== this.id;
+        if (d <= maxRange && !reservedElsewhere && this._hasClearShot(t.x, t.y, tanks, infantry, environment, zsMgr)) {
           return t;
         }
       }
-      // If detection locked onto a non-engageable tank or blocked target, check visible hostile infantry
+      // If detection locked onto a non-engageable tank or blocked target, check visible hostile infantry/zombies (capped for O(1) cost)
       let bestVis = null;
       let bestVisTier = Infinity;
       let bestVisDist = Infinity;
-      for (const other of infantry) {
-        if (!other.alive || other.inVehicle || other.faction === this.faction) continue;
+      let checked = 0;
+      for (const other of scanList) {
+        if (!other || !other.alive || other.inVehicle || other.faction === this.faction) continue;
         const d = Math.hypot(other.x - this.x, other.y - this.y);
-        if (d > maxRange) continue;
+        if (d > maxRange || d >= bestVisDist) continue;
+        if (zombiePool && ++checked > 24) break;
         if (!this.detection._canSeeCandidate(this.x, this.y, this.angle, other, environment)) continue;
-        if (!this._hasClearShot(other.x, other.y, tanks, infantry, environment)) continue;
-        const tier = other.combatCapable === false ? 1 : 0;
+        if (!this._hasClearShot(other.x, other.y, tanks, infantry, environment, zsMgr)) continue;
+        const isReserved = towerReserved && towerReserved.get(other.id) && towerReserved.get(other.id) !== this.id;
+        const tier = (other.combatCapable === false ? 1 : 0) + (isReserved ? 2 : 0);
         if (tier < bestVisTier || (tier === bestVisTier && d < bestVisDist)) {
           bestVisTier = tier;
           bestVisDist = d;
@@ -873,15 +1001,19 @@ export class GermanSoldier {
     let bestInf = null;
     let bestInfTier = Infinity;
     let bestInfDist = Infinity;
-    for (const other of infantry) {
-      if (!other.alive || other.inVehicle || other.faction === this.faction) continue;
+    let checked = 0;
+    for (const other of scanList) {
+      if (!other || !other.alive || other.inVehicle || other.faction === this.faction) continue;
       const d = Math.hypot(other.x - this.x, other.y - this.y);
-      if (d <= maxRange && this._hasClearShot(other.x, other.y, tanks, infantry, environment)) {
-        const tier = other.combatCapable === false ? 1 : 0;
-        if (tier < bestInfTier || (tier === bestInfTier && d < bestInfDist)) {
-          bestInfTier = tier;
-          bestInfDist = d;
-          bestInf = other;
+      if (d <= maxRange && d < bestInfDist) {
+        if (zombiePool && ++checked > 16) break;
+        if (this._hasClearShot(other.x, other.y, tanks, infantry, environment)) {
+          const tier = other.combatCapable === false ? 1 : 0;
+          if (tier < bestInfTier || (tier === bestInfTier && d < bestInfDist)) {
+            bestInfTier = tier;
+            bestInfDist = d;
+            bestInf = other;
+          }
         }
       }
     }
@@ -928,7 +1060,7 @@ export class GermanSoldier {
     this._reloadSeqId = (this._reloadSeqId || 0) + 1;
     this._activeReloadKey = `inf_${this.id}_${this._reloadSeqId}`;
 
-    if (this.weaponCfg.reloadMethod === 'drum_mag') {
+    if (this.weaponCfg.reloadMethod === 'drum_mag' || this.weaponCfg.reloadMethod === 'pan_mag') {
       this._combatTimer = this.weaponCfg.reloadTime || 2.35;
       sound?.playPPShMech?.('mag_out', this.x, this.y, listenerX, listenerY, this._activeReloadKey);
       this._reloadCueStep = 1;
@@ -952,7 +1084,7 @@ export class GermanSoldier {
     this._combatTimer -= dt * speedMult;
     const rk = this._activeReloadKey || `inf_${this.id}`;
 
-    if (this.weaponCfg.reloadMethod === 'drum_mag') {
+    if (this.weaponCfg.reloadMethod === 'drum_mag' || this.weaponCfg.reloadMethod === 'pan_mag') {
       const total = this.weaponCfg.reloadTime || 2.35;
       this._drumReloadProgress = clamp(1 - this._combatTimer / total, 0, 1);
       if (this._reloadCueStep === 1 && this._drumReloadProgress >= 0.62) {
@@ -1020,30 +1152,58 @@ export class GermanSoldier {
   }
 
   _fireWeaponRound(fireAngle, aiContext) {
+    if (this._zsCarryingCrate || this._zsClimbing) return false;
     const {
       projectiles = null,
       particles = null,
       sound = null,
       listenerX = this.x,
       listenerY = this.y,
+      zombiePool = null,
     } = aiContext;
-    if (this.magAmmo <= 0 || !projectiles) return false;
+    const usingPistol = Boolean(this.usingBackupPistol);
+    if (!usingPistol && this.magAmmo <= 0) return false;
+    if (!projectiles) return false;
 
-    this.magAmmo -= 1;
-    const isSMG = this.weaponCfg.action === 'full-auto';
-    const muzzleDist = (isSMG ? 15.5 : 17) * this.scale;
+    if (!usingPistol) {
+      this.magAmmo -= 1;
+    }
+    const isSMG = !usingPistol && this.weaponCfg.action === 'full-auto';
+    const muzzleDist = (usingPistol ? 14 : (isSMG ? 15.5 : 17)) * this.scale;
     const mx = this.x + Math.cos(fireAngle) * muzzleDist;
     const my = this.y + Math.sin(fireAngle) * muzzleDist;
+
+    let actualAngle = fireAngle;
+    let extra = null;
+    let shotDamage = usingPistol ? 5 : (this.weaponCfg.damage ?? 15);
+    let ammoId = usingPistol ? 'PISTOL_762' : this.weaponCfg.ammoId;
+    let projSpeed = usingPistol ? 680 : this.weaponCfg.projectileSpeed;
+    if (zombiePool || this._zsMode) {
+      const profile = this.getZSCombatProfile();
+      const intendedHit = Math.random() < profile.hitProbability;
+      if (!intendedHit) {
+        const missSign = Math.random() < 0.5 ? -1 : 1;
+        actualAngle += missSign * (0.14 + Math.random() * 0.14);
+      }
+      shotDamage *= profile.damageMultiplier || 1;
+      extra = {
+        zsIntendedHit: intendedHit,
+        maxRangePx: profile.engagementRangePx,
+        isSniper: !usingPistol && profile.rank === 'SNIPER',
+        isPistol: usingPistol,
+      };
+    }
 
     projectiles.spawnRifleBullet(
       mx,
       my,
-      fireAngle,
-      this.weaponCfg.ammoId,
+      actualAngle,
+      ammoId,
       this.faction,
       this.id,
-      this.weaponCfg.projectileSpeed,
-      this.weaponCfg.damage ?? 15
+      projSpeed,
+      shotDamage,
+      extra
     );
     particles?.spawnMGMuzzleFlash?.(mx, my, fireAngle);
     const obstructed = Boolean(
@@ -1089,11 +1249,59 @@ export class GermanSoldier {
     if (this._recoilKick > 0) {
       this._recoilKick = Math.max(0, this._recoilKick - dt * 12);
     }
+    if (this._zsCarryingCrate || this._zsClimbing) {
+      return;
+    }
+
+    const zombiePool = aiContext.zombiePool || null;
+    const zsMgr = aiContext.zombieSurvival || null;
+    let towerReserved = null;
+    if (this._zsWatchtowerId && aiContext.towerReservedTargets) {
+      towerReserved = aiContext.towerReservedTargets.get(this._zsWatchtowerId);
+      if (!towerReserved) {
+        towerReserved = new Map();
+        aiContext.towerReservedTargets.set(this._zsWatchtowerId, towerReserved);
+      }
+    }
 
     if (combatEnabled && this.detection) {
+      const onWatchtower = Boolean(this._zsWatchtowerId && !this._zsClimbing);
+      this.detection.fovHalfAngle = onWatchtower ? Math.PI : Math.PI * 0.45;
+      if (zombiePool) {
+        this._zsMode = true;
+        const prof = this.getZSCombatProfile();
+        this.detection.detectionRangePx = prof.detectionRangePx;
+      }
+      const escortPos = this._zsEscortPriorityPos || null;
       const candidates = [];
-      for (const other of infantry) {
-        if (other.alive && !other.inVehicle && other.faction !== this.faction) candidates.push(other);
+      if (zombiePool) {
+        // Use spatial grid query capped to nearest 12 zombies (prioritizing threats near active supply convoy or unreserved tower targets)
+        const near = zombiePool.queryRadius(this.x, this.y, this.detection.detectionRangePx);
+        if (near.length > 1) {
+          if (escortPos) {
+            near.sort((a, b) => {
+              const daConvoy = Math.hypot(a.x - escortPos.x, a.y - escortPos.y);
+              const dbConvoy = Math.hypot(b.x - escortPos.x, b.y - escortPos.y);
+              const sa = (daConvoy <= 260 ? daConvoy * 0.40 : daConvoy) + Math.hypot(a.x - this.x, a.y - this.y) * 0.55;
+              const sb = (dbConvoy <= 260 ? dbConvoy * 0.40 : dbConvoy) + Math.hypot(b.x - this.x, b.y - this.y) * 0.55;
+              return sa - sb;
+            });
+          } else if (towerReserved) {
+            near.sort((a, b) => {
+              const ar = towerReserved.get(a.id) && towerReserved.get(a.id) !== this.id ? 900 : 0;
+              const br = towerReserved.get(b.id) && towerReserved.get(b.id) !== this.id ? 900 : 0;
+              return (Math.hypot(a.x - this.x, a.y - this.y) + ar) - (Math.hypot(b.x - this.x, b.y - this.y) + br);
+            });
+          } else if (near.length > 12) {
+            near.sort((a, b) => ((a.x - this.x) ** 2 + (a.y - this.y) ** 2) - ((b.x - this.x) ** 2 + (b.y - this.y) ** 2));
+          }
+        }
+        const limit = Math.min(12, near.length);
+        for (let i = 0; i < limit; i++) candidates.push(near[i]);
+      } else {
+        for (const other of infantry) {
+          if (other.alive && !other.inVehicle && other.faction !== this.faction) candidates.push(other);
+        }
       }
       for (const t of tanks) {
         if (
@@ -1149,8 +1357,13 @@ export class GermanSoldier {
       return true;
     }
 
-    // Need magazine check before engaging
-    if (this.magAmmo <= 0) {
+    // Auto-switch to backup pistol when primary mag + reserve are exhausted; restore primary when resupplied
+    if (zombiePool || this._zsMode) {
+      this.usingBackupPistol = this.magAmmo <= 0 && this.reserveAmmo <= 0;
+    }
+
+    // Need magazine check before engaging (backup pistol has unlimited emergency rounds within 50m)
+    if (!this.usingBackupPistol && this.magAmmo <= 0) {
       if (this.reserveAmmo > 0) {
         this._startReload(sound, listenerX, listenerY);
         return true;
@@ -1168,7 +1381,7 @@ export class GermanSoldier {
       this.aiState === AI_STATE.WALKING ||
       this.aiState === AI_STATE.RUNNING
     ) {
-      const moveFireTarget = this._findHostileTarget(tanks, infantry, environment, combatEnabled);
+      const moveFireTarget = this._findHostileTarget(tanks, infantry, environment, combatEnabled, aiContext.zombiePool || null, zsMgr, towerReserved);
       if (moveFireTarget) {
         this._aiWaypoints = [];
         this.moveTarget = null;
@@ -1187,7 +1400,7 @@ export class GermanSoldier {
       const tgt = this._combatTarget;
       const canEngageTank = Boolean(this.weaponCfg?.antiVehicle);
       const tgtInvalid = !this._isTargetValid(tgt, infantry, canEngageTank);
-      if (tgtInvalid || !this._hasClearShot(tgt.x, tgt.y, tanks, infantry, environment)) {
+      if (tgtInvalid || !this._hasClearShot(tgt.x, tgt.y, tanks, infantry, environment, zsMgr)) {
         this._combatTarget = null;
         this._aimRaise = 0;
         this.aiState = this._coverSlotPos ? AI_STATE.CROUCHING : AI_STATE.IDLE;
@@ -1223,6 +1436,15 @@ export class GermanSoldier {
       }
 
       if (this.aiState === AI_STATE.FIRING) {
+        if (this.usingBackupPistol) {
+          if (projectiles) {
+            const spread = (Math.random() - 0.5) * 0.08;
+            this._fireWeaponRound(targetAngle + spread, aiContext);
+          }
+          this.aiState = AI_STATE.AIMING;
+          this._combatTimer = 0.45;
+          return true;
+        }
         if (this.weaponCfg.action === 'full-auto') {
           if (this._burstRemaining <= 0) this._burstRemaining = 4 + Math.floor(Math.random() * 3);
           this._autoFireTimer -= dt;
@@ -1277,7 +1499,10 @@ export class GermanSoldier {
 
     // Periodic target acquisition when idle / crouching / peeking
     if (this._aiScanTimer <= 0.05) {
-      const tgt = this._findHostileTarget(tanks, infantry, environment, combatEnabled);
+      const tgt = this._findHostileTarget(tanks, infantry, environment, combatEnabled, aiContext.zombiePool || null, zsMgr, towerReserved);
+      if (tgt && towerReserved) {
+        towerReserved.set(tgt.id, this.id);
+      }
       if (tgt) {
         this._combatTarget = tgt;
         this.aiState = AI_STATE.TURNING_TO_TARGET;
@@ -1599,6 +1824,134 @@ export class GermanSoldier {
     if (this._crewAssign) {
       return;
     }
+    if (this._zsDeliverAnimTimer > 0) {
+      this._zsDeliverAnimTimer = Math.max(0, this._zsDeliverAnimTimer - dt);
+      if (this._zsDeliverAnimTimer === 0) {
+        this._zsLogisticsState = 'Combat';
+      }
+    }
+    if (this._zsMode || aiContext?.zombiePool || this._zsTowerGarrison) {
+      const isDp27Weapon = this.weaponId === 'DP_27' || this.weaponCfg?.id === 'DP_27' || this.zsUnitType === 'DP27';
+      const isPpshWeapon =
+        !isDp27Weapon &&
+        (this.weaponId === 'PPSH_41' ||
+          this.weaponCfg?.id === 'PPSH_41' ||
+          this.weaponCfg?.ammoId === 'SMG_762_25');
+      const lowThresh = isDp27Weapon ? 14 : (isPpshWeapon ? 20 : 5);
+      const totalPrimary = (this.magAmmo || 0) + (this.reserveAmmo || 0);
+      if (totalPrimary > lowThresh) {
+        this._lowAmmoShowTimer = 0;
+        this._lowAmmoCooldownTimer = 0;
+      } else {
+        if (this._lowAmmoShowTimer > 0) this._lowAmmoShowTimer = Math.max(0, this._lowAmmoShowTimer - dt);
+        if (this._lowAmmoCooldownTimer > 0) this._lowAmmoCooldownTimer = Math.max(0, this._lowAmmoCooldownTimer - dt);
+        if (this._lowAmmoShowTimer <= 0 && this._lowAmmoCooldownTimer <= 0) {
+          this._lowAmmoShowTimer = 2.8;
+          this._lowAmmoCooldownTimer = 5.5;
+        }
+      }
+    }
+    if (this._zsLogisticsGoal) {
+      this._aiScanTimer -= dt;
+      if (this._aiScanTimer <= 0) {
+        this._aiScanTimer = this._aiScanInterval;
+      }
+      const gx = this._zsLogisticsGoal.x;
+      const gy = this._zsLogisticsGoal.y;
+      const dx = gx - this.x;
+      const dy = gy - this.y;
+      const dist = Math.hypot(dx, dy);
+      const carryMult = this._zsCarryingCrate ? 0.60 : 1.0; // exact 40% speed reduction while carrying crate
+      const spd = this.moveSpeed * carryMult;
+      this.inTrench = false;
+      this._coverSlotPos = null;
+      this._aiWaypoints = [];
+      if (dist > 2.5) {
+        let dirX = dx / dist;
+        let dirY = dy / dist;
+        // Local hazard & obstacle avoidance around zombies, trees, watchtowers, and barbed wire
+        if (aiContext?.zombiePool) {
+          const nearZ = aiContext.zombiePool.queryRadius(this.x, this.y, 44);
+          for (const z of nearZ) {
+            if (!z.alive) continue;
+            const zx = this.x - z.x;
+            const zy = this.y - z.y;
+            const zd = Math.hypot(zx, zy) || 1;
+            if (zd < 38) {
+              const w = ((38 - zd) / 38) * 1.45;
+              dirX += (zx / zd) * w;
+              dirY += (zy / zd) * w;
+            }
+          }
+        }
+        const zsMgr = aiContext?.zombieSurvival;
+        if (zsMgr) {
+          for (const wt of zsMgr.watchtowers || []) {
+            if (wt.destroyed) continue;
+            const wx = this.x - wt.x;
+            const wy = this.y - wt.y;
+            const wd = Math.hypot(wx, wy) || 1;
+            if (wd < 36) {
+              dirX += (wx / wd) * 1.6;
+              dirY += (wy / wd) * 1.6;
+            }
+          }
+          for (const t of zsMgr.deadTrees || []) {
+            const tx = this.x - t.x;
+            const ty = this.y - t.y;
+            const td = Math.hypot(tx, ty) || 1;
+            if (td < (t.trunkRadius || 10) + 16) {
+              dirX += (tx / td) * 1.4;
+              dirY += (ty / td) * 1.4;
+            }
+          }
+        }
+        const nLen = Math.hypot(dirX, dirY) || 1;
+        dirX /= nLen;
+        dirY /= nLen;
+        const step = Math.min(dist, spd * dt);
+        this.x += dirX * step;
+        this.y += dirY * step;
+        if (this._zsCarryingCrate || !this._combatTarget) {
+          this.angle = Math.atan2(dirY, dirX);
+          this.baseAngle = this.angle;
+        }
+        this._movePhase += dt * (this._zsCarryingCrate ? 6.5 : 10.5);
+        this._movementState = this._zsCarryingCrate ? 'Carrying' : 'Running';
+      } else {
+        this._movementState = this._zsCarryingCrate ? 'Carrying' : 'Idle';
+      }
+
+      if (this._zsCarryingCrate) {
+        // CarryingSupply / ReturningToBase: combat disabled while carrying crate
+        this._combatTarget = null;
+        this._aimRaise = 0;
+        this.aiState = dist > 2.5 ? AI_STATE.WALKING : AI_STATE.IDLE;
+      } else if (aiContext) {
+        // MovingToSupply: run-and-gun parallel state (never overwrite combat aiState!)
+        if (this.aiState === AI_STATE.WALKING || this.aiState === AI_STATE.RUNNING || this.aiState === AI_STATE.TAKING_COVER) {
+          this.aiState = AI_STATE.IDLE;
+        }
+        this._updateRifleCombat(dt, aiContext);
+      }
+      return;
+    }
+    this._movementState = this.aiState === AI_STATE.RUNNING
+      ? 'Running'
+      : (this.aiState === AI_STATE.WALKING ? 'Walking' : 'Idle');
+    if (this._zsWatchtowerId) {
+      this._aiScanTimer -= dt;
+      if (this._aiScanTimer <= 0) {
+        this._aiScanTimer = this._aiScanInterval;
+      }
+      this.inTrench = false;
+      this._coverSlotPos = null;
+      this._aiWaypoints = [];
+      if (!this._zsClimbing && aiContext) {
+        this._updateRifleCombat(dt, aiContext);
+      }
+      return;
+    }
     if (!aiContext) {
       this._idlePhase += dt * this._idleSpeed;
       this.angle = this.baseAngle + Math.sin(this._idlePhase) * 0.075;
@@ -1786,6 +2139,57 @@ export class GermanSoldier {
           }
         } else {
           this.aiState = AI_STATE.SEEKING_COVER;
+        }
+      } else if (aiContext?.baseAnchor && aiContext?.baseMaxRadiusPx) {
+        // Zombie Survival 30m base perimeter + automatic trench occupation
+        const bx = aiContext.baseAnchor.x;
+        const by = aiContext.baseAnchor.y;
+        const maxR = aiContext.baseMaxRadiusPx - 16;
+        const dFromBase = Math.hypot(this.x - bx, this.y - by);
+        const slot = this._zsTrenchSlot;
+
+        if (dFromBase > maxR) {
+          const k = maxR / dFromBase;
+          const clampX = bx + (this.x - bx) * k;
+          const clampY = by + (this.y - by) * k;
+          this.inTrench = false;
+          this._coverSlotPos = { x: clampX, y: clampY };
+          this._aiWaypoints = [{ x: clampX, y: clampY }];
+          this.aiState = AI_STATE.TAKING_COVER;
+        } else if (slot) {
+          const dToSlot = Math.hypot(slot.x - this.x, slot.y - this.y);
+          if (dToSlot > 12) {
+            this.inTrench = false;
+            this._coverSlotPos = { x: slot.x, y: slot.y };
+            this._aiWaypoints = [{ x: slot.x, y: slot.y }];
+            this._threatAngle = nearestEnemy
+              ? Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x)
+              : Math.atan2(slot.y - this.y, slot.x - this.x);
+            this.aiState = this.wounded ? AI_STATE.WALKING : AI_STATE.TAKING_COVER;
+          } else {
+            this.inTrench = true;
+            this.trenchDepth = 'shallow';
+            this._coverSlotPos = null;
+            this._aiWaypoints = [];
+            if (nearestEnemy) {
+              this._threatAngle = Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x);
+              this.angle = this._threatAngle;
+              this.baseAngle = this._threatAngle;
+            }
+            this.aiState = AI_STATE.CROUCHING;
+          }
+        } else {
+          this.inTrench = false;
+          this._coverSlotPos = null;
+          this._aiWaypoints = [];
+          if (nearestEnemy) {
+            this._threatAngle = Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x);
+            this.angle = this._threatAngle;
+            this.baseAngle = this._threatAngle;
+            this.aiState = AI_STATE.CROUCHING;
+          } else {
+            this.aiState = AI_STATE.IDLE;
+          }
         }
       } else if (this.customBattleMode && this.tacticalBehavior === 'hold') {
         // Hold Position: keep near assigned defensive post, watch/engage enemies in range, small local LOS shift only
@@ -2235,6 +2639,9 @@ export class GermanSoldier {
       const tState = aiContext.environment.trenchSystem.getTrenchStateAt(this.x, this.y);
       this.inTrench = tState.inTrench;
       this.trenchDepth = tState.depth;
+    } else if (this._zsTrenchSlot && Math.hypot(this._zsTrenchSlot.x - this.x, this._zsTrenchSlot.y - this.y) <= 14) {
+      this.inTrench = true;
+      this.trenchDepth = 'shallow';
     } else {
       this.inTrench = false;
       this.trenchDepth = null;
@@ -2496,14 +2903,17 @@ export class GermanSoldier {
     const playerSpeed = this.isPlayerControlled ? Math.hypot(this._playerVx || 0, this._playerVy || 0) : 0;
     const isMovingAI = this.combatCapable && (
       playerSpeed > 2 ||
+      this._movementState === 'Running' ||
+      this._movementState === 'Walking' ||
+      this._movementState === 'Carrying' ||
       this.aiState === AI_STATE.WALKING ||
       this.aiState === AI_STATE.RUNNING ||
       this.aiState === AI_STATE.TAKING_COVER ||
       this.aiState === AI_STATE.RETREATING ||
       Boolean(this.moveTarget)
     );
-    const isCrouched = this.combatCapable && (this.aiState === AI_STATE.CROUCHING || this.aiState === AI_STATE.RELOADING || (this.inTrench && this.aiState !== AI_STATE.FIRING));
-    const strideAmp = this.aiState === AI_STATE.RUNNING ? 5.0 : 4.2;
+    const isCrouched = this.combatCapable && !this._zsLogisticsGoal && (this.aiState === AI_STATE.CROUCHING || this.aiState === AI_STATE.RELOADING || (this.inTrench && this.aiState !== AI_STATE.FIRING));
+    const strideAmp = (this.aiState === AI_STATE.RUNNING || this._movementState === 'Running') ? 5.0 : 4.2;
     const stride = isMovingAI ? Math.sin(this._movePhase) * strideAmp : 0;
     const crouchShift = isCrouched ? -1.4 : 0;
     const recoilShift = this.combatCapable ? -this._recoilKick * 2.2 + (this.inventory?.meleeLungePhase || 0) * 4.5 : 0;
@@ -2596,7 +3006,7 @@ export class GermanSoldier {
     );
 
     ctx.save();
-    ctx.translate(this.x, this.y);
+    ctx.translate(this.x, this.y - (this._zsTowerZ || 0));
     ctx.rotate(bodyRot);
     const trenchScale = this.inTrench ? (this.trenchDepth === 'deep' ? 0.86 : 0.93) : 1.0;
     ctx.scale(this.scale * trenchScale, this.scale * trenchScale);
@@ -2630,23 +3040,146 @@ export class GermanSoldier {
       this._drawWeapon(ctx, rifleButt, rifleFore, rifleMuzzle);
     }
 
-    // 4. Anatomical Feldgrau Torso (not an oval blob)
+    // 4. Anatomical Feldgrau Torso + Sniper Greatcoat / DP-27 Machine Gunner Padded Winter Coat
     this._drawTorso(ctx, torsoOx, torsoOy, f, breathe);
+    if (this.zsRank === 'SNIPER' && f < 0.35) {
+      // Distinctive WWII Sniper winter overcoat / mantle to distinguish from Rifleman & Veteran
+      ctx.fillStyle = '#334032';
+      ctx.strokeStyle = '#1b241a';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-6.4 + torsoOx, -8.8 + torsoOy, 11.2, 17.6);
+      ctx.strokeRect(-6.4 + torsoOx, -8.8 + torsoOy, 11.2, 17.6);
+    } else if (this.zsUnitType === 'DP27' && f < 0.35) {
+      // Soviet WWII padded winter telogreika + heavy MG belt/pouches to distinguish DP-27 Gunner from PPSh-41
+      ctx.fillStyle = '#434d3e';
+      ctx.strokeStyle = '#20261e';
+      ctx.lineWidth = 1.1;
+      ctx.fillRect(-5.8 + torsoOx, -8.2 + torsoOy, 10.6, 16.4);
+      ctx.strokeRect(-5.8 + torsoOx, -8.2 + torsoOy, 10.6, 16.4);
+      ctx.fillStyle = '#2b241b';
+      ctx.fillRect(0.2 + torsoOx, -7.8 + torsoOy, 2.2, 15.6);
+    }
+
+    if (this._zsCarryingCrate && f < 0.2) {
+      // Carrying Supply pose: both arms reach forward symmetrically to carry crate (no weapon drawn)
+      lElbow = { x: 8.2 + torsoOx, y: -7.8 + torsoOy };
+      lHand = { x: 14.2 + torsoOx, y: -5.4 + torsoOy };
+      rElbow = { x: 8.2 + torsoOx, y: 7.8 + torsoOy };
+      rHand = { x: 14.2 + torsoOx, y: 5.4 + torsoOy };
+    } else if (this.usingBackupPistol && !this._zsCarryingCrate && f < 0.35) {
+      // Backup Pistol pose: right arm extended forward gripping pistol
+      rElbow = { x: 5.4 + torsoOx, y: 5.2 + torsoOy };
+      rHand = { x: 11.2 + torsoOx, y: 2.2 + torsoOy };
+      lElbow = { x: 4.0 + torsoOx, y: -6.8 + torsoOy };
+      lHand = { x: 8.6 + torsoOx, y: -2.0 + torsoOy };
+    }
 
     // 5. Two Distinct Articulated Arms (upper arm -> elbow -> forearm -> hand)
     this._drawArm(ctx, lShoulder, lElbow, lHand);
     this._drawArm(ctx, rShoulder, rElbow, rHand);
 
-    // 6. Held weapon when standing/hit/early fall
-    if (!this._rifle.active && f <= 0.35) {
-      this._drawWeapon(ctx, rifleButt, rifleFore, rifleMuzzle);
+    // 6. Held weapon when standing/hit/early fall (hidden while carrying supply crate; draws pistol when out of primary ammo)
+    if (!this._zsCarryingCrate && !this._rifle.active && f <= 0.35) {
+      if (this.usingBackupPistol) {
+        // Compact dark-steel TT-33 / Nagant backup pistol
+        ctx.fillStyle = '#25292d';
+        ctx.strokeStyle = '#0f1214';
+        ctx.lineWidth = 0.9;
+        ctx.fillRect(rHand.x - 1, rHand.y - 1.4, 7.2, 2.5);
+        ctx.strokeRect(rHand.x - 1, rHand.y - 1.4, 7.2, 2.5);
+      } else {
+        const muzzleDraw = this.zsRank === 'SNIPER'
+          ? { x: rifleMuzzle.x + 5.5, y: rifleMuzzle.y - 0.8 }
+          : rifleMuzzle;
+        this._drawWeapon(ctx, rifleButt, rifleFore, muzzleDraw);
+        if (this.zsRank === 'SNIPER') {
+          ctx.fillStyle = '#1b2126';
+          ctx.fillRect(rifleFore.x - 7, rifleFore.y - 2.4, 7.5, 2.2);
+        }
+      }
     }
 
-    // 7. Head & Stahlhelm Helmet
+    // 7. Head & Stahlhelm Helmet:
+    // - Rifleman: standard helmet
+    // - Veteran: white snow-covered helmet
+    // - Sniper: white winter camouflage helmet net (mesh + scrim) + greatcoat
     const headTilt = isRagdoll ? this._limbs.head.angle : f * d * 0.25;
     this._drawStahlhelm(ctx, headPos.x, headPos.y, headTilt);
+    const isSniperVisual = this.zsRank === 'SNIPER';
+    const hasSnowCap = !isSniperVisual && (this.snowLevel > 0 || this.zsRank === 'VETERAN');
+    if (isSniperVisual && f < 0.35) {
+      ctx.save();
+      ctx.translate(headPos.x, headPos.y);
+      ctx.rotate(headTilt);
+      // Clip net mesh cleanly to helmet dome
+      ctx.beginPath();
+      ctx.ellipse(-0.3, 0, 5.6, 4.8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(232, 240, 246, 0.88)';
+      ctx.fill();
+      ctx.clip();
+
+      // Criss-cross diamond winter camouflage net lines
+      ctx.strokeStyle = '#39453c';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      for (let d = -9; d <= 9; d += 3.2) {
+        ctx.moveTo(d - 5, -5.5);
+        ctx.lineTo(d + 5, 5.5);
+        ctx.moveTo(d + 5, -5.5);
+        ctx.lineTo(d - 5, 5.5);
+      }
+      ctx.stroke();
+
+      // White winter cloth scrim tufts woven into the net
+      ctx.fillStyle = '#f6fbff';
+      ctx.fillRect(-3.6, -2.4, 2.2, 1.4);
+      ctx.fillRect(1.2, -1.6, 2.2, 1.4);
+      ctx.fillRect(-1.4, 1.3, 2.4, 1.4);
+      ctx.restore();
+
+      // Crisp dark-olive net rim band
+      ctx.save();
+      ctx.translate(headPos.x, headPos.y);
+      ctx.rotate(headTilt);
+      ctx.strokeStyle = '#2d372f';
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.ellipse(-0.3, 0, 5.6, 4.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (hasSnowCap && f < 0.35) {
+      const snowAmt = Math.max(this.snowLevel || 0, this.zsRank === 'VETERAN' ? 0.85 : 0);
+      ctx.save();
+      ctx.translate(headPos.x, headPos.y);
+      ctx.rotate(headTilt);
+      ctx.fillStyle = `rgba(244, 249, 255, ${(0.62 + Math.min(1, snowAmt) * 0.34).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(-0.4, 0, 4.4 + snowAmt * 1.1, 3.8 + snowAmt * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.restore();
+
+    // Red LOW AMMO speech bubble above soldier (ground & watchtower garrison)
+    if (this.alive && this._lowAmmoShowTimer > 0) {
+      const bx = this.x;
+      const by = this.y - (this._zsTowerZ || 0) - 27;
+      ctx.save();
+      ctx.font = '800 8.5px monospace';
+      const tw = ctx.measureText('LOW AMMO').width + 10;
+      const bh = 14;
+      ctx.fillStyle = 'rgba(176, 26, 22, 0.94)';
+      ctx.strokeStyle = '#ff9c94';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(bx - tw * 0.5, by - bh, tw, bh, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('LOW AMMO', bx - tw * 0.5 + 5, by - 4);
+      ctx.restore();
+    }
   }
 
   renderRifle(ctx) {
@@ -2888,11 +3421,88 @@ export class GermanSoldier {
   }
 
   _drawWeapon(ctx, butt, fore, muzzle) {
-    if (this.weaponCfg?.id === 'PPSH_41') {
+    if (this.weaponCfg?.id === 'DP_27') {
+      this._drawDP27(ctx, butt, fore, muzzle);
+    } else if (this.weaponCfg?.id === 'PPSH_41') {
       this._drawPPSh41(ctx, butt, fore, muzzle);
     } else {
       this._drawKar98k(ctx, butt, fore, muzzle);
     }
+  }
+
+  _drawDP27(ctx, butt, fore, muzzle) {
+    const dx = muzzle.x - butt.x;
+    const dy = muzzle.y - butt.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ang = Math.atan2(dy, dx);
+    const lmgLen = Math.max(len, 22.5);
+    const panShift =
+      this.aiState === AI_STATE.RELOADING
+        ? Math.sin((this._drumReloadProgress || 0) * Math.PI) * 4.5
+        : 0;
+
+    ctx.save();
+    ctx.translate(butt.x, butt.y);
+    ctx.rotate(ang);
+
+    // 1. Wooden rifle stock
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#24170c';
+    ctx.lineWidth = 3.1;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(lmgLen * 0.36, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#734725';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0.4, 0);
+    ctx.lineTo(lmgLen * 0.35, 0);
+    ctx.stroke();
+
+    // 2. Long steel receiver, perforated barrel shroud & conical flash hider
+    ctx.fillStyle = '#24292e';
+    ctx.strokeStyle = '#101316';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(lmgLen * 0.32, -1.4, lmgLen * 0.42, 2.8);
+    ctx.strokeRect(lmgLen * 0.32, -1.4, lmgLen * 0.42, 2.8);
+    ctx.fillStyle = '#1d2125';
+    ctx.fillRect(lmgLen * 0.74, -0.8, lmgLen * 0.24, 1.6);
+    // Flash hider cone at muzzle
+    ctx.fillRect(lmgLen * 0.96, -1.2, 2.2, 2.4);
+
+    // 3. Folded front bipod legs near barrel shroud end
+    ctx.strokeStyle = '#2c3238';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(lmgLen * 0.72, -1.1);
+    ctx.lineTo(lmgLen * 0.56, -3.2);
+    ctx.moveTo(lmgLen * 0.72, 1.1);
+    ctx.lineTo(lmgLen * 0.56, 3.2);
+    ctx.stroke();
+
+    // 4. Characteristic top-mounted 47-round circular pan magazine ("Record Player")
+    const panX = lmgLen * 0.48;
+    const panY = -panShift;
+    ctx.fillStyle = '#1f2429';
+    ctx.strokeStyle = '#0d1012';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(panX, panY, 4.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#4e5861';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.arc(panX, panY, 2.6, 0, Math.PI * 2);
+    ctx.moveTo(panX - 3.6, panY);
+    ctx.lineTo(panX + 3.6, panY);
+    ctx.moveTo(panX, panY - 3.6);
+    ctx.lineTo(panX, panY + 3.6);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   _drawPPSh41(ctx, butt, fore, muzzle) {

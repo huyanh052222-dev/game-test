@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68">
+  <rect width="120" height="68" fill="#18222a"/>
+  <!-- Wooden WWII Soviet Ammo Crate -->
+  <rect x="24" y="20" width="72" height="36" rx="2" fill="#6e5a3b" stroke="#241c12" stroke-width="2"/>
+  <rect x="24" y="20" width="72" height="9" fill="#5b492f" stroke="#241c12" stroke-width="1.6"/>
+  <line x1="24" y1="41" x2="96" y2="41" stroke="#3c2f1e" stroke-width="1.5"/>
+  <!-- Steel corner brackets -->
+  <rect x="24" y="20" width="8" height="36" fill="#3a4044" opacity="0.55"/>
+  <rect x="88" y="20" width="8" height="36" fill="#3a4044" opacity="0.55"/>
+  <!-- Red star stencil -->
+  <polygon points="60,31 62,36 67,36 63,39 64.5,44 60,41 55.5,44 57,39 53,36 58,36" fill="#c44536"/>
+  <!-- Brass 7.62mm cartridges -->
+  <g fill="#d6ad4a" stroke="#3b2d10" stroke-width="0.9">
+    <rect x="37" y="45" width="4" height="8" rx="1"/>
+    <rect x="43" y="45" width="4" height="8" rx="1"/>
+    <rect x="73" y="45" width="4" height="8" rx="1"/>
+    <rect x="79" y="45" width="4" height="8" rx="1"/>
+  </g>
+</svg>

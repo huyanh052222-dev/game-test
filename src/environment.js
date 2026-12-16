@@ -13,6 +13,7 @@ export const GAME_MODE = {
   FIRING_RANGE: 'firing_range',
   SOVIET_TRENCH_DEFENSE: 'soviet_trench_defense',
   CUSTOM_BATTLE: 'custom_battle',
+  ZOMBIE_SURVIVAL: 'zombie_survival',
 };
 
 export const SURFACE_TYPE = {

@@ -339,7 +339,8 @@ export class InfantryVoiceSystem {
    */
   emitSoundEvent({ x, y, kind, faction, radius, soldiers, environment, listenerX, listenerY }) {
     for (const s of soldiers) {
-      if (!s.alive || s.isPlayerControlled || s.isBoardingVehicle) continue;
+      if (!s || !s.alive || s.isZombie || s.isPlayerControlled || s.isBoardingVehicle) continue;
+      if (typeof s.onHearSoundEvent !== 'function') continue;
       const d = Math.hypot(s.x - x, s.y - y);
       if (d > radius) continue;
       s.onHearSoundEvent({ x, y, kind, faction, dist: d, environment, voiceSystem: this, listenerX, listenerY });
@@ -352,7 +353,8 @@ export class InfantryVoiceSystem {
   emitCasualtyEvent({ victim, blastX, blastY, isArtillery, soldiers, environment, listenerX, listenerY }) {
     if (!victim) return;
     for (const s of soldiers) {
-      if (s === victim || !s.alive || s.faction !== victim.faction || s.isPlayerControlled || s.isBoardingVehicle) continue;
+      if (!s || s === victim || !s.alive || s.isZombie || s.faction !== victim.faction || s.isPlayerControlled || s.isBoardingVehicle) continue;
+      if (typeof s.onWitnessCasualty !== 'function') continue;
       const d = Math.hypot(s.x - victim.x, s.y - victim.y);
       if (d > 340) continue;
       const hasLOS = !environment || typeof environment.hasLineOfSight !== 'function'

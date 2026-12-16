@@ -459,6 +459,24 @@ export const RIFLE_WEAPONS = {
     baseSpreadRad: 0.072,
     damage: 8,
   },
+  DP_27: {
+    id: 'DP_27',
+    name: 'DP-27 Light Machine Gun',
+    faction: 'soviet',
+    ammoId: 'RIFLE_762R',
+    magCapacity: 47,
+    reserveDefault: 141,
+    action: 'full-auto',
+    reloadMethod: 'pan_mag',
+    fireRateRpm: 550,
+    shotInterval: 60 / 550,
+    aimTime: 0.30,
+    reloadTime: 2.65,
+    visualRangeMeters: 120,
+    projectileSpeed: 980,
+    baseSpreadRad: 0.044,
+    damage: 12,
+  },
 };
 
 export function interpolatePenetration(ammo, distanceMeters) {

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68">
+  <rect width="120" height="68" fill="#221b18"/>
+  <!-- Grenade supply crate -->
+  <rect x="28" y="22" width="64" height="34" rx="2" fill="#5e4e35" stroke="#211a10" stroke-width="2"/>
+  <rect x="28" y="22" width="64" height="8" fill="#4c3f2a" stroke="#211a10" stroke-width="1.5"/>
+  <!-- Mini F-1 grenades -->
+  <g fill="#4c5c3e" stroke="#192114" stroke-width="1.2">
+    <ellipse cx="46" cy="42" rx="6" ry="8"/>
+    <ellipse cx="60" cy="42" rx="6" ry="8"/>
+    <ellipse cx="74" cy="42" rx="6" ry="8"/>
+  </g>
+  <g fill="#8c9688">
+    <rect x="44" y="32" width="4" height="3"/>
+    <rect x="58" y="32" width="4" height="3"/>
+    <rect x="72" y="32" width="4" height="3"/>
+  </g>
+</svg>

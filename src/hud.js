@@ -459,12 +459,14 @@ export class HUD {
   }
 
   update(tank, cellSize, inspectionMode = false, controlCtx = null) {
+    const isZombieSurvival = Boolean(controlCtx && controlCtx.gameMode === 'zombie_survival');
     const isCustomBattle = Boolean(controlCtx && controlCtx.gameMode === 'custom_battle');
     const customPoss = isCustomBattle && controlCtx.customPossession ? controlCtx.customPossession : null;
     const panzerPlayer = controlCtx && controlCtx.playerPanzer ? controlCtx.playerPanzer : null;
     const takenEmp = controlCtx && controlCtx.takenEmplacement ? controlCtx.takenEmplacement : null;
-    const contextKind =
-      controlCtx?.controlMode === 'EMPLACEMENT_CONTROL' && takenEmp
+    const contextKind = isZombieSurvival
+      ? 'ZOMBIE_SURVIVAL'
+      : controlCtx?.controlMode === 'EMPLACEMENT_CONTROL' && takenEmp
         ? takenEmp.kind
         : isCustomBattle
           ? (customPoss && customPoss.mode !== 'SPECTATOR' && customPoss.entity ? customPoss.kind : 'SPECTATOR')

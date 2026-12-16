@@ -206,16 +206,22 @@ export class ProjectileManager {
     });
   }
 
-  spawnRifleBullet(x, y, angle, ammoId, ownerFaction, ownerId, speed = 980, damage = 15) {
+  spawnRifleBullet(x, y, angle, ammoId, ownerFaction, ownerId, speed = 980, damage = 15, extra = null) {
     const isSMG = ammoId === 'SMG_762_25';
-    const maxLife = isSMG ? 0.95 : 1.4;
+    const defaultLife = isSMG ? 0.95 : 1.4;
+    const maxLife = extra?.maxRangePx
+      ? Math.max(defaultLife, (extra.maxRangePx + 140) / Math.max(200, speed))
+      : defaultLife;
     this.projectiles.push({
+      id: (this._nextProjId = (this._nextProjId || 0) + 1),
       type: 'mg',
       ammoId,
       source: 'rifle',
       ownerFaction,
       ownerId,
       damage,
+      isSniper: Boolean(extra?.isSniper),
+      zsIntendedHit: extra?.zsIntendedHit !== undefined ? extra.zsIntendedHit : true,
       isTracer: !isSMG || (this._mgShotCounter = (this._mgShotCounter + 1) % 3) === 0,
       x,
       y,
@@ -298,6 +304,7 @@ export class ProjectileManager {
         if (!s.alive) continue;
         if (p.ownerId && s.id === p.ownerId) continue;
         if (!this.friendlyFireEnabled && p.ownerFaction && s.faction === p.ownerFaction) continue;
+        if (p.zsIntendedHit === false && s.isZombie) continue;
         if (p.hitSoldierIds && p.hitSoldierIds.includes(s.id)) continue;
         if (segmentHitsCircle(p.prevX, p.prevY, p.x, p.y, s.x, s.y, s.hitboxRadius)) {
           hitSoldier = s;
@@ -334,7 +341,7 @@ export class ProjectileManager {
               }
             }
           }
-          const killed = hitSoldier.takeDamage(p.damage || 15, this.particles, p.x, p.y, impactAngle, 'mg');
+          const killed = hitSoldier.takeDamage(p.damage || 15, this.particles, p.x, p.y, impactAngle, 'mg', { projectileId: p.id, ammoId: p.ammoId, isSniper: Boolean(p.isSniper) });
           if (isFriendlyHit) {
             this.onFriendlyFire?.({
               type: killed ? 'FRIENDLY INFANTRY CASUALTY' : 'FRIENDLY FIRE',

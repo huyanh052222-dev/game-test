@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>T-34-85 Top-Down Tank Simulator</title>
-  <link rel="stylesheet" href="./style.css?v=32" />
+  <link rel="stylesheet" href="./style.css?v=63" />
 </head>
 <body class="menu-active">
   <canvas id="game-canvas"></canvas>
@@ -664,6 +664,170 @@
       </div>
     </section>
 
+    <!-- Top-Left Battlefield Stats Cluster beside Minimap (KILLS & SOLDIERS LOST only) -->
+    <div class="zs-minimap-stats hidden" id="zs-minimap-stats" aria-label="Battlefield Casualties">
+      <div class="zs-stat-item">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" fill="none" stroke="#a9cc89" stroke-width="1.5"/>
+          <line x1="10" y1="1" x2="10" y2="5" stroke="#a9cc89" stroke-width="1.5"/>
+          <line x1="10" y1="15" x2="10" y2="19" stroke="#a9cc89" stroke-width="1.5"/>
+          <line x1="1" y1="10" x2="5" y2="10" stroke="#a9cc89" stroke-width="1.5"/>
+          <line x1="15" y1="10" x2="19" y2="10" stroke="#a9cc89" stroke-width="1.5"/>
+          <circle cx="10" cy="10" r="2" fill="#ff8c7a"/>
+        </svg>
+        <div>
+          <div class="zs-stat-label">KILLS</div>
+          <div class="zs-stat-val" id="zs-kills" style="color:#a9cc89;">0</div>
+        </div>
+      </div>
+      <div class="zs-stat-item">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M4 13 C4 7, 16 7, 16 13 L17 15 L3 15 Z" fill="#5e685a" stroke="#ff9c8a" stroke-width="1.2"/>
+          <line x1="6" y1="5" x2="14" y2="17" stroke="#ff7a68" stroke-width="1.6"/>
+        </svg>
+        <div>
+          <div class="zs-stat-label">SOLDIERS LOST</div>
+          <div class="zs-stat-val" id="zs-soldiers-lost" style="color:#ff9c8a;">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar: Skills & Logistics (Artillery, Supply Drop, Grenade, Zone Toggle) -->
+    <aside class="zs-right-sidebar hidden" id="zs-right-sidebar" aria-label="Skills and Logistics">
+      <div class="zs-sidebar-head">
+        <span>SUPPORT & LOGISTICS</span>
+        <button type="button" class="zs-sidebar-toggle" id="zs-sidebar-toggle" title="Collapse/Expand">▼</button>
+      </div>
+      <div class="zs-sidebar-body">
+        <div class="zs-side-block zs-tip-wrap" data-zs-info="ARTILLERY">
+          <div class="zs-side-title"><span>ARTILLERY (10M)</span><span id="zs-artillery-status" style="color:#f5c842;">W3+</span></div>
+          <div class="zs-side-art">
+            <img src="./assets/deploy/artillery.svg" alt="Artillery Barrage" width="100" height="36" />
+          </div>
+          <button type="button" class="engine-btn state-idle" id="zs-btn-artillery" style="width:100%;padding:3px 6px;font-size:10px;">CALL ARTILLERY</button>
+        </div>
+
+        <div class="zs-side-block zs-tip-wrap" data-zs-info="AIR_SUPPORT">
+          <div class="zs-side-title"><span>AIR SUPPORT (5M×2)</span><span id="zs-air-support-status" style="color:#ff9c66;">W5+</span></div>
+          <div class="zs-side-art">
+            <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
+              <rect width="100" height="36" fill="#101820"/>
+              <line x1="8" y1="13" x2="88" y2="13" stroke="#ffb066" stroke-width="2" stroke-dasharray="5 3"/>
+              <line x1="8" y1="23" x2="88" y2="23" stroke="#ffb066" stroke-width="2" stroke-dasharray="5 3"/>
+              <polygon points="88,10 95,13 88,16" fill="#ffb066"/>
+              <polygon points="88,20 95,23 88,26" fill="#ffb066"/>
+              <path d="M22 18 L34 15 L44 6 L48 6 L43 16 L54 18 L43 20 L48 30 L44 30 L34 21 Z" fill="#5e7054" stroke="#1b2218" stroke-width="1"/>
+            </svg>
+          </div>
+          <button type="button" class="engine-btn state-idle" id="zs-btn-air-support" style="width:100%;padding:3px 6px;font-size:10px;">AIR SUPPORT</button>
+        </div>
+
+        <div class="zs-side-block zs-tip-wrap" data-zs-info="RESUPPLY">
+          <div class="zs-side-title"><span>SUPPLY DROP (50M)</span><strong id="zs-log-state" style="color:#f5c842;font-size:9px;">IDLE</strong></div>
+          <div class="zs-side-art">
+            <img src="./assets/deploy/resupply.svg" alt="Ammo and Grenade Supply Drop" width="100" height="36" />
+          </div>
+          <div class="zs-side-meta"><span>DIST: <strong id="zs-log-dist" style="color:#ffd89a;">0M</strong></span><span>CREW: <strong id="zs-log-carriers" style="color:#bfe3c6;">0/3</strong></span></div>
+          <div class="zs-side-meta"><span>DELIVERED: <strong id="zs-log-delivered" style="color:#a9cc89;">0 RDS</strong></span></div>
+          <button type="button" class="engine-btn state-idle" id="zs-btn-resupply" style="width:100%;padding:3px 6px;font-size:9.5px;">SUPPLY DROP (120G)</button>
+        </div>
+
+        <div class="zs-side-block zs-tip-wrap" data-zs-info="GRENADE">
+          <div class="zs-side-title"><span>GRENADE SKILL</span><strong id="zs-grenade-count" style="color:#e08b5c;">2/3</strong></div>
+          <div class="zs-side-art">
+            <img src="./assets/deploy/grenade.svg" alt="Grenade Skill" width="100" height="34" />
+          </div>
+          <div class="zs-side-meta"><span id="zs-grenade-skill-status">LOCKED (W3+)</span><span>20% • 12S CD</span></div>
+        </div>
+
+        <button type="button" class="engine-btn state-running" id="zs-btn-toggle-zone" style="width:100%;padding:3px 6px;font-size:9.5px;">ZONE 15M: ON</button>
+      </div>
+    </aside>
+
+    <!-- Christmas Zombie Survival Main Bottom HUD (4 groups ONLY: GOLD, ZOMBIES, SQUAD, Deploy Cards) -->
+    <section class="hud-panel hidden" id="hud-zombie-panel" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 27; width: min(675px, 95vw); padding: 7px 10px; background: rgba(14, 20, 26, 0.93); border-color: rgba(155, 200, 232, 0.45); pointer-events: auto;" aria-label="Zombie Survival Controls">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 11.5px;">
+        <span style="color: #b9e0ff; font-weight: 800;">WAVE: <strong id="zs-wave">01/10</strong></span>
+        <span style="color: #f5c842; font-weight: 800;">GOLD: <strong id="zs-gold">20</strong></span>
+        <span style="color: #e6eef5;">ZOMBIES: <strong id="zs-zombies-rem" style="color:#ff9c8a;">10</strong></span>
+        <span style="color: #e6eef5;">SQUAD: <strong id="zs-squad">1 / 3</strong></span>
+        <button type="button" class="engine-btn state-running" id="zs-btn-wave" style="padding: 3px 12px; font-size: 10px;">START WAVE</button>
+      </div>
+      <div class="zs-card-strip" id="zs-card-strip">
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-reg" data-zs-info="REGULAR">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/rifleman.svg" alt="Rifleman" width="100" height="46" />
+            <span class="zs-card-cost-pill">4G</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">RIFLEMAN</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-reg">DEPLOY</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-ppsh" data-zs-info="PPSH">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/ppsh.svg" alt="PPSh-41 Soldier" width="100" height="46" />
+            <span class="zs-card-cost-pill">16G</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">PPSH-41</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-ppsh">DEPLOY</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-foxhole" data-zs-info="FOXHOLE">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/foxhole.svg" alt="Foxhole" width="100" height="46" />
+            <span class="zs-card-cost-pill">5G</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">FOXHOLE</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-foxhole">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-trench" data-zs-info="TRENCH">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/trench.svg" alt="Trench" width="100" height="46" />
+            <span class="zs-card-cost-pill">10G/M</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">TRENCH</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-trench">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-wire" data-zs-info="BARBED_WIRE">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/barbed_wire.svg" alt="Barbed Wire" width="100" height="46" />
+            <span class="zs-card-cost-pill">20G/10M</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">BARBED WIRE</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-wire">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-watchtower" data-zs-info="WATCHTOWER">
+          <div class="zs-card-art">
+            <img src="./assets/deploy/watchtower.svg" alt="Combat Watchtower" width="100" height="46" />
+            <span class="zs-card-cost-pill">150G</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">WATCHTOWER</div>
+            <div style="font-size:8.5px;color:#b8d4ea;line-height:1.15;margin-bottom:2px;">300HP • 2R(1200m) + 1P(500m)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-watchtower">SELECT</button>
+          </div>
+        </div>
+      </div>
+      <div style="font-size: 9.5px; color: #9eb7cc; margin-top: 4px; display: flex; justify-content: space-between;">
+        <span id="zs-tool-hint">WASD: CAMERA • WHEEL: ZOOM • HOVER/HOLD CARD FOR INFO</span>
+        <span id="zs-notice-line" style="color: #f5c842; font-weight: 700;"></span>
+      </div>
+    </section>
+
+    <!-- Zombie Variant First-Discovery Popup (bottom-right, 20s auto-dismiss, non-blocking) -->
+    <aside class="zs-discovery-popup hidden" id="zs-discovery-popup" role="status" aria-live="polite"></aside>
+
+    <!-- Deploy Unit & Equipment Information Tooltip (auto-positioned, hover & press-hold) -->
+    <div class="zs-deploy-tooltip hidden" id="zs-deploy-tooltip" role="tooltip"></div>
+
     <!-- Bottom-Center: Soviet Infantry Tactical Command Toggle & Compact Squad Panel -->
     <div class="hud-infantry-cmd-wrap" id="hud-infantry-cmd-wrap">
       <div class="inf-cmd-confirm hidden" id="inf-cmd-confirm">ATTACK ORDER ISSUED</div>
@@ -724,6 +888,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=34"></script>
+  <script type="module" src="./src/main.js?v=63"></script>
 </body>
 </html>

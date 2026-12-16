@@ -3,20 +3,20 @@
  */
 import { CONFIG } from './config.js';
 import { InputManager } from './input.js';
-import { SoundEngine } from './audio.js?v=19';
+import { SoundEngine } from './audio.js?v=63';
 import { Camera } from './camera.js?v=24';
 import { ParticleSystem } from './particle.js?v=31';
-import { ProjectileManager } from './projectile.js?v=17';
+import { ProjectileManager } from './projectile.js?v=63';
 import { Tank } from './tank.js?v=9';
-import { HUD } from './hud.js?v=33';
+import { HUD } from './hud.js?v=35';
 import { PanzerIIITarget } from './target.js?v=20';
 import { CombatDebugOverlay } from './combat/debugMode.js';
-import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=34';
-import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=26';
+import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=63';
+import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=35';
 import { MODULE_STATE } from './combat/armorData.js';
-import { TacticalMinimap } from './minimap.js';
+import { TacticalMinimap } from './minimap.js?v=60';
 import { PersistentTrackSystem } from './trackSystem.js';
-import { InfantryVoiceSystem } from './infantryVoice.js?v=11';
+import { InfantryVoiceSystem } from './infantryVoice.js?v=38';
 import { ReinforcementManager, REINFORCEMENT_TYPE } from './reinforcements.js?v=34';
 import { InfantryCommandSystem } from './infantryCommand.js?v=11';
 import { setupSovietTrenchDefense, getDefenseForceCounts } from './trenchDefense.js?v=19';
@@ -25,12 +25,13 @@ import { ThrowableManager } from './combat/infantryCQC.js?v=34';
 import { CrewReplacementManager, findNearbyTakeableEmplacement } from './combat/crewReplacement.js?v=33';
 import { resolveAllInfantryCollisions } from './combat/infantrySpacing.js?v=34';
 import { MenuStateManager, MENU_SCREEN, INTRO_CAROUSEL_MAPS, CAMPAIGN_MISSIONS } from './menuState.js?v=28';
-import { MenuController } from './menuController.js?v=31';
+import { MenuController } from './menuController.js?v=42';
 import { SimulationSandbox } from './sandbox.js?v=34';
 import { TutorialManager } from './tutorial.js?v=28';
 import { PauseManager } from './pauseManager.js?v=28';
-import { BgmManager } from './bgmManager.js?v=30';
+import { BgmManager, ZombiePlaylistBgm } from './bgmManager.js?v=36';
 import { PerformanceManager } from './performance.js?v=31';
+import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=63';
 
 export const CONTROL_MODE = {
   TANK_CONTROL: 'TANK_CONTROL',
@@ -171,6 +172,8 @@ export class Game {
     this.targets = [];
     this.heavyMGs = [];
     this.artilleryGuns = [];
+    this.zombieSurvival?.restoreWorldDimensions?.();
+    this.zombieSurvival = new ZombieSurvivalManager();
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
     this._emplacementHoldTimer = 0;
@@ -195,6 +198,8 @@ export class Game {
     this.bgm = new BgmManager();
     this.bgm.bindAutoplayUnlock();
     this.bgm.startOrResume();
+    this.zombieBgm = new ZombiePlaylistBgm({ bgmManager: this.bgm });
+    this.zombieBgm.bindAutoplayUnlock();
     this._victoryFadeTimer = 0;
     this._victoryFadeDuration = 2.0;
     this._victoryCurtainEl = document.getElementById('victory-fade-curtain');
@@ -212,6 +217,8 @@ export class Game {
       onStartCampaign: (campaignId) => this.startCampaign(campaignId),
       onStartTutorial: () => this.startTutorial(),
       onStartSimulation: (simCfg) => this.startSimulationSandbox(simCfg),
+      onStartZombieSurvival: () => this.startZombieSurvival(),
+      onRetry: () => this.retryCurrentMode(),
       onPauseResume: () => this.resumeGame(),
       onPauseBackToCampaign: () => this.backToCampaignSelect(),
       onPauseOpenSettings: () => this.pauseManager.openSettings(),
@@ -227,6 +234,7 @@ export class Game {
         if (this.tutorial?.active) return 'T-34-85 TUTORIAL';
         if (this.sandbox?.active) return 'SIMULATION SANDBOX';
         if (this.gameMode === GAME_MODE.CUSTOM_BATTLE) return 'CUSTOM BATTLE';
+        if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) return 'CHRISTMAS ZOMBIE SURVIVAL';
         return 'PAUSED';
       },
       onOpenCustomBattle: () => {
@@ -247,10 +255,12 @@ export class Game {
       },
       onToggleBgm: () => {
         this.bgm.toggleEnabled();
+        this.zombieBgm.syncSettings();
         this._syncBgmUiControls();
       },
       onSetBgmVolume: (val) => {
         this.bgm.setVolume(Math.max(0, Math.min(1, Number(val) / 100)));
+        this.zombieBgm.syncSettings();
         this._syncBgmUiControls();
       },
       onToggleFriendlyFire: () => {
@@ -311,6 +321,7 @@ export class Game {
     });
 
     this._bindSandboxControls();
+    this._bindZombieSurvivalControls();
     this._bindBgmControls();
     this._syncBgmUiControls();
     document.getElementById('btn-tut-restart')?.addEventListener('click', (e) => {
@@ -449,7 +460,7 @@ export class Game {
     window.addEventListener(
       'wheel',
       (e) => {
-        if (this.gameMode !== GAME_MODE.CUSTOM_BATTLE || this.pauseManager?.isPaused) return;
+        if ((this.gameMode !== GAME_MODE.CUSTOM_BATTLE && this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) || this.pauseManager?.isPaused) return;
         if (isHudTarget(e.target)) return;
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -993,6 +1004,7 @@ export class Game {
   pauseGame() {
     if (this.appState !== 'PLAYING' || this.pauseManager.isPaused) return false;
     this.pauseManager.pause({ isCampaign: Boolean(this.activeCampaignId) });
+    this.sound?.stopAircraftAudio?.();
     this.input.keysDown.clear();
     this.input.mouseLeftDown = false;
     this.menuController?.showScreen(MENU_SCREEN.PAUSE);
@@ -1038,6 +1050,7 @@ export class Game {
     if (btn) {
       btn.addEventListener('click', () => {
         this.bgm.toggleEnabled();
+        this.zombieBgm.syncSettings();
         this._syncBgmUiControls();
         btn.blur();
       });
@@ -1046,6 +1059,7 @@ export class Game {
     if (slider) {
       slider.addEventListener('input', (e) => {
         this.bgm.setVolume(Math.max(0, Math.min(1, Number(e.target.value) / 100)));
+        this.zombieBgm.syncSettings();
         this._syncBgmUiControls();
       });
     }
@@ -1065,9 +1079,32 @@ export class Game {
     if (label) label.textContent = `${pct}%`;
   }
 
+  retryCurrentMode() {
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    if (typeof document !== 'undefined') document.activeElement?.blur?.();
+    if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.startZombieSurvival();
+      return;
+    }
+    const cid = this.activeCampaignId || this.menuState.campaignSelection.missionId;
+    if (cid) {
+      this.startCampaign(cid);
+      return;
+    }
+    if (this.sandbox.active && this.activeSimConfig) {
+      this.startSimulationSandbox(this.activeSimConfig);
+      return;
+    }
+    this.returnToMainMenu();
+  }
+
   startCampaign(campaignId) {
     const mission = CAMPAIGN_MISSIONS.find((m) => m.id === campaignId);
     if (!mission) return;
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    if (typeof document !== 'undefined') document.activeElement?.blur?.();
     this.pauseManager.reset();
     this._setVictoryCurtain(false);
     this._victoryFadeTimer = 0;
@@ -1138,6 +1175,560 @@ export class Game {
     this._hudNoticeTimer = 2.6;
   }
 
+  _bindZombieSurvivalControls() {
+    const toolBtns = [
+      ['zs-btn-reg', 'REGULAR'],
+      ['zs-btn-ppsh', 'PPSH'],
+      ['zs-btn-foxhole', 'FOXHOLE'],
+      ['zs-btn-trench', 'TRENCH'],
+      ['zs-btn-wire', 'BARBED_WIRE'],
+      ['zs-btn-watchtower', 'WATCHTOWER'],
+      ['zs-btn-artillery', 'ARTILLERY'],
+      ['zs-btn-air-support', 'AIR_SUPPORT'],
+    ];
+    for (const [id, tool] of toolBtns) {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+          this.zombieSurvival.buildTool = this.zombieSurvival.buildTool === tool ? null : tool;
+          this.zombieSurvival.trenchDragStart = null;
+          this.zombieSurvival.wireDragStart = null;
+          this.zombieSurvival.airSupportDragStart = null;
+          this.zombieSurvival.airSupportDragEnd = null;
+          this._syncZombieSurvivalHUD();
+          btn.blur();
+        });
+      }
+    }
+    const resupplyBtn = document.getElementById('zs-btn-resupply');
+    if (resupplyBtn) {
+      resupplyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        this.zombieSurvival.resupplyAmmo(this.infantry);
+        this._syncZombieSurvivalHUD();
+        resupplyBtn.blur();
+      });
+    }
+    const waveBtn = document.getElementById('zs-btn-wave');
+    if (waveBtn) {
+      waveBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        this.zombieSurvival.startWave();
+        this._syncZombieSurvivalHUD();
+        waveBtn.blur();
+      });
+    }
+    const zoneToggleBtn = document.getElementById('zs-btn-toggle-zone');
+    if (zoneToggleBtn) {
+      zoneToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        this.zombieSurvival.toggleDeployZone();
+        this._syncZombieSurvivalHUD();
+        zoneToggleBtn.blur();
+      });
+    }
+    const sidebarToggle = document.getElementById('zs-sidebar-toggle');
+    const sidebarEl = document.getElementById('zs-right-sidebar');
+    if (sidebarToggle && sidebarEl) {
+      sidebarToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const collapsed = sidebarEl.classList.toggle('collapsed');
+        sidebarToggle.textContent = collapsed ? '◀' : '▼';
+        sidebarToggle.blur();
+      });
+    }
+
+    const isHudTarget = (t) => Boolean(t && t.closest && t.closest('.hud-panel, .zs-right-sidebar, .zs-minimap-stats, button, input, select, .settings-gear-btn'));
+    window.addEventListener('pointerdown', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING' || this.pauseManager?.isPaused) return;
+      if (isHudTarget(e.target)) return;
+      if (this.zombieSurvival.buildTool === 'AIR_SUPPORT' && (e.button === 0 || e.pointerType === 'touch')) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        this.zombieSurvival.airSupportDragStart = { x: mw.x, y: mw.y };
+        this.zombieSurvival.airSupportDragEnd = { x: mw.x, y: mw.y };
+        this._syncZombieSurvivalHUD();
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING' || this.pauseManager?.isPaused) return;
+      if (this.zombieSurvival.buildTool === 'AIR_SUPPORT' && this.zombieSurvival.airSupportDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        this.zombieSurvival.airSupportDragEnd = { x: mw.x, y: mw.y };
+      }
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING' || this.pauseManager?.isPaused) return;
+      if (this.zombieSurvival.buildTool === 'AIR_SUPPORT' && this.zombieSurvival.airSupportDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        const st = this.zombieSurvival.airSupportDragStart;
+        this.zombieSurvival.airSupportDragStart = null;
+        this.zombieSurvival.airSupportDragEnd = null;
+        if (this.zombieSurvival.triggerAirSupport(st.x, st.y, mw.x, mw.y)) {
+          this.zombieSurvival.buildTool = null;
+        }
+        this._syncZombieSurvivalHUD();
+      }
+    });
+    window.addEventListener('mousedown', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING' || this.pauseManager?.isPaused) return;
+      if (isHudTarget(e.target)) return;
+      if (e.button === 2) {
+        this.zombieSurvival.selectedWatchtowerId = null;
+        this.zombieSurvival.buildTool = null;
+        this.zombieSurvival.trenchDragStart = null;
+        this.zombieSurvival.wireDragStart = null;
+        this.zombieSurvival.airSupportDragStart = null;
+        this.zombieSurvival.airSupportDragEnd = null;
+        this._syncZombieSurvivalHUD();
+        return;
+      }
+      if (e.button !== 0) return;
+      const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+      if (!this.zombieSurvival.buildTool) {
+        const wt = this.zombieSurvival.findWatchtowerAt(mw.x, mw.y, 28, true);
+        if (wt) {
+          this.zombieSurvival.selectedWatchtowerId = wt.id;
+          this.zombieSurvival.selectedSoldierId = null;
+          this._syncZombieSurvivalHUD();
+          return;
+        }
+        this.zombieSurvival.selectedWatchtowerId = null;
+        // Select clicked soldier to inspect rank, waves survived & bonuses
+        const clickedSol = this.zombieSurvival
+          .getLivingDefenders(this.infantry)
+          .find((s) => Math.hypot(s.x - mw.x, s.y - mw.y) <= 18);
+        this.zombieSurvival.selectedSoldierId = clickedSol ? clickedSol.id : null;
+        this._syncZombieSurvivalHUD();
+        return;
+      }
+      const tool = this.zombieSurvival.buildTool;
+      if (tool === 'REGULAR' || tool === 'PPSH') {
+        this.zombieSurvival.hireSoldier(tool, mw.x, mw.y, this.infantry);
+      } else if (tool === 'FOXHOLE') {
+        this.zombieSurvival.placeFoxhole(mw.x, mw.y);
+      } else if (tool === 'WATCHTOWER') {
+        this.zombieSurvival.placeWatchtower(mw.x, mw.y, this.infantry);
+      } else if (tool === 'TRENCH') {
+        this.zombieSurvival.trenchDragStart = { x: mw.x, y: mw.y };
+      } else if (tool === 'BARBED_WIRE') {
+        const snapped = this.zombieSurvival.snapWireStart(mw.x, mw.y);
+        this.zombieSurvival.wireDragStart = { x: snapped.x, y: snapped.y };
+      } else if (tool === 'ARTILLERY') {
+        this.zombieSurvival.triggerArtilleryStrike(mw.x, mw.y, this.particles, this.sound, this.camera);
+        this.zombieSurvival.buildTool = null;
+      }
+      this._syncZombieSurvivalHUD();
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || e.button !== 0) return;
+      if (this.zombieSurvival.buildTool === 'TRENCH' && this.zombieSurvival.trenchDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        const st = this.zombieSurvival.trenchDragStart;
+        this.zombieSurvival.trenchDragStart = null;
+        if (Math.hypot(mw.x - st.x, mw.y - st.y) >= 10) {
+          this.zombieSurvival.placeTrench(st.x, st.y, mw.x, mw.y);
+        }
+        this._syncZombieSurvivalHUD();
+      } else if (this.zombieSurvival.buildTool === 'BARBED_WIRE' && this.zombieSurvival.wireDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        const st = this.zombieSurvival.wireDragStart;
+        this.zombieSurvival.wireDragStart = null;
+        if (Math.hypot(mw.x - st.x, mw.y - st.y) >= 10) {
+          this.zombieSurvival.placeBarbedWireLine(st.x, st.y, mw.x, mw.y);
+        }
+        this._syncZombieSurvivalHUD();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING') return;
+      if (e.code === 'KeyR' && this.zombieSurvival.buildTool === 'BARBED_WIRE') {
+        this.zombieSurvival.previewAngle += Math.PI * 0.25;
+      } else if (e.code === 'Escape' && (this.zombieSurvival.buildTool === 'AIR_SUPPORT' || this.zombieSurvival.airSupportDragStart)) {
+        this.zombieSurvival.airSupportDragStart = null;
+        this.zombieSurvival.airSupportDragEnd = null;
+        this.zombieSurvival.buildTool = null;
+        this._syncZombieSurvivalHUD();
+      }
+    });
+
+    this._bindZombieDeployTooltips();
+  }
+
+  _bindZombieDeployTooltips() {
+    this._zsHoldTimer = null;
+    this._zsHoldingTip = false;
+    this._zsSuppressClick = false;
+    this._zsDiscoveryRenderedId = null;
+
+    const tipEl = document.getElementById('zs-deploy-tooltip');
+    if (!tipEl) return;
+
+    const showTip = (wrapEl, key) => {
+      if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING') return;
+      const info = getDeployItemInfo(key, this.zombieSurvival?.wave || 1);
+      if (!info) return;
+      const rows = [...info.rows];
+      if (key === 'PPSH' && this.zombieSurvival) {
+        const counts = this.zombieSurvival.getDefenderTypeCounts(this.infantry || []);
+        rows.push(['Active Squad', `PPSh-41: ${counts.ppsh} • DP-27: ${counts.dp27}`]);
+      }
+      tipEl.style.borderTopColor = info.accentColor || '#8fbf9a';
+      tipEl.innerHTML =
+        `<div class="zs-tip-top"><span class="zs-tip-title">${info.title}</span><span class="zs-tip-cost">${info.cost}</span></div>` +
+        `<div class="zs-tip-cat">${info.category}</div>` +
+        `<div class="zs-tip-rows">${rows
+          .map(([lbl, val]) => `<div><span class="zs-tip-row-label">${lbl}:</span> <span class="zs-tip-row-val">${val}</span></div>`)
+          .join('')}</div>`;
+      tipEl.classList.remove('hidden');
+
+      const rect = wrapEl.getBoundingClientRect();
+      const tw = tipEl.offsetWidth || 272;
+      const th = tipEl.offsetHeight || 110;
+      const pad = 12;
+      const left = Math.max(pad, Math.min(window.innerWidth - tw - pad, rect.left + rect.width * 0.5 - tw * 0.5));
+      let top = rect.top - th - 10;
+      if (top < pad) top = Math.min(window.innerHeight - th - pad, rect.bottom + 10);
+      tipEl.style.left = `${Math.round(left)}px`;
+      tipEl.style.top = `${Math.round(top)}px`;
+      tipEl.classList.add('visible');
+    };
+
+    const hideTip = () => {
+      tipEl.classList.remove('visible');
+      tipEl.classList.add('hidden');
+    };
+    this._hideZombieDeployTooltip = hideTip;
+
+    const wraps = document.querySelectorAll('.zs-tip-wrap[data-zs-info]');
+    for (const wrap of wraps) {
+      const key = wrap.getAttribute('data-zs-info');
+      wrap.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch') return;
+        showTip(wrap, key);
+      });
+      wrap.addEventListener('pointerleave', () => {
+        if (!this._zsHoldingTip) hideTip();
+      });
+      wrap.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
+        this._zsHoldingTip = true;
+        this._zsSuppressClick = false;
+        showTip(wrap, key);
+        clearTimeout(this._zsHoldTimer);
+        this._zsHoldTimer = setTimeout(() => {
+          this._zsSuppressClick = true;
+        }, 260);
+      });
+      const endHold = (e) => {
+        clearTimeout(this._zsHoldTimer);
+        const wasLongHold = this._zsSuppressClick;
+        this._zsHoldingTip = false;
+        if (e.pointerType === 'touch' || wasLongHold) {
+          hideTip();
+        }
+      };
+      wrap.addEventListener('pointerup', endHold);
+      wrap.addEventListener('pointercancel', endHold);
+      wrap.addEventListener(
+        'click',
+        (e) => {
+          if (this._zsSuppressClick) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._zsSuppressClick = false;
+          }
+        },
+        true
+      );
+    }
+  }
+
+  _renderZombieVariantIcon(iconType, accentColor) {
+    if (iconType === 'elite') {
+      return `<svg viewBox="0 0 32 32" width="26" height="26"><rect x="7" y="13" width="18" height="14" rx="2" fill="#3a434b" stroke="${accentColor}" stroke-width="1.5"/><path d="M9 12 C9 5, 23 5, 23 12 Z" fill="#23292e" stroke="#cfd8df" stroke-width="1.2"/><line x1="11" y1="18" x2="21" y2="18" stroke="${accentColor}" stroke-width="1.4"/></svg>`;
+    }
+    if (iconType === 'helmet') {
+      return `<svg viewBox="0 0 32 32" width="26" height="26"><rect x="9" y="15" width="14" height="12" rx="2" fill="#525d4e" stroke="#222820" stroke-width="1.2"/><path d="M9 13 C9 6, 23 6, 23 13 Z" fill="#2c332d" stroke="${accentColor}" stroke-width="1.3"/></svg>`;
+    }
+    return `<svg viewBox="0 0 32 32" width="26" height="26"><rect x="9" y="15" width="14" height="12" rx="2" fill="#525d4e" stroke="#222820" stroke-width="1.2"/><circle cx="16" cy="10" r="5" fill="#7d8c6e" stroke="${accentColor}" stroke-width="1.2"/></svg>`;
+  }
+
+  _syncZombieSurvivalHUD() {
+    const panel = document.getElementById('hud-zombie-panel');
+    const sidebar = document.getElementById('zs-right-sidebar');
+    const statsCluster = document.getElementById('zs-minimap-stats');
+    if (!panel) return;
+    const isZs = this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && this.appState === 'PLAYING';
+    panel.classList.toggle('hidden', !isZs);
+    sidebar?.classList.toggle('hidden', !isZs);
+    statsCluster?.classList.toggle('hidden', !isZs);
+    if (!isZs) {
+      this._hideZombieDeployTooltip?.();
+      const discEl = document.getElementById('zs-discovery-popup');
+      if (discEl) {
+        discEl.classList.remove('visible');
+        discEl.classList.add('hidden');
+      }
+      this._zsDiscoveryRenderedId = null;
+      return;
+    }
+
+    const snap = this.zombieSurvival.getHudSnapshot(this.infantry);
+    const setText = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = v;
+    };
+    // 1. Main bottom HUD (GOLD, ZOMBIES, SQUAD, Deploy Cards) + Top-left Minimap Stats (KILLS, SOLDIERS LOST)
+    setText('zs-wave', `${String(snap.wave).padStart(2, '0')}/${snap.maxWaves}`);
+    setText('zs-zombies-rem', String(snap.zombiesRemaining));
+    setText('zs-kills', String(snap.zombiesKilled));
+    setText('zs-soldiers-lost', String(snap.soldiersLost || 0));
+    setText('zs-gold', String(snap.gold));
+    setText('zs-squad', `${snap.squadAlive} / ${snap.squadMax}`);
+    setText('zs-grenade-count', `${snap.grenadesTotal}/${snap.grenadesMax}`);
+    setText('zs-grenade-skill-status', snap.grenadeUnlocked ? 'ACTIVE (W3+)' : 'LOCKED (W3+)');
+    const towerNote = snap.selectedWatchtower
+      ? `WATCHTOWER: ${snap.selectedWatchtower.hp}/${snap.selectedWatchtower.maxHp} HP (${snap.selectedWatchtower.statusLabel})`
+      : '';
+    setText('zs-notice-line', snap.noticeText || towerNote);
+
+    const artStatusEl = document.getElementById('zs-artillery-status');
+    const artBtnEl = document.getElementById('zs-btn-artillery');
+    if (artStatusEl) {
+      artStatusEl.textContent = !snap.artilleryUnlocked
+        ? 'W3+'
+        : (snap.artilleryCooldown > 0
+            ? `${Math.ceil(snap.artilleryCooldown)}S (${snap.artilleryUsesLeft}/${snap.artilleryMaxUses})`
+            : `${snap.artilleryUsesLeft}/${snap.artilleryMaxUses}`);
+    }
+    if (artBtnEl) {
+      const artReady = snap.artilleryUnlocked && snap.artilleryUsesLeft > 0 && snap.artilleryCooldown <= 0;
+      artBtnEl.disabled = !artReady;
+      artBtnEl.className = `engine-btn ${snap.buildTool === 'ARTILLERY' ? 'state-running' : 'state-idle'}`;
+      if (!snap.artilleryUnlocked) {
+        artBtnEl.textContent = 'LOCKED (W3+)';
+      } else if (snap.artilleryUsesLeft <= 0) {
+        artBtnEl.textContent = 'NO SUPPORT AVAILABLE';
+      } else if (snap.artilleryCooldown > 0) {
+        artBtnEl.textContent = `COOLDOWN ${Math.ceil(snap.artilleryCooldown)}S`;
+      } else {
+        artBtnEl.textContent = snap.buildTool === 'ARTILLERY' ? 'TARGETING 10M' : 'CALL ARTILLERY';
+      }
+    }
+
+    const waveBtn = document.getElementById('zs-btn-wave');
+    if (waveBtn) {
+      if (snap.waveState === 'ACTIVE') {
+        waveBtn.textContent = 'WAVE IN PROGRESS';
+        waveBtn.disabled = true;
+      } else if (snap.waveState === 'WAVE_CLEARED') {
+        waveBtn.textContent = `START WAVE ${String(snap.wave + 1).padStart(2, '0')}`;
+        waveBtn.disabled = false;
+      } else {
+        waveBtn.textContent = `START WAVE ${String(snap.wave).padStart(2, '0')}`;
+        waveBtn.disabled = false;
+      }
+    }
+
+    const setCardState = (cardId, btnId, badgeId, tool, { unlocked = true, affordable = true, capped = false, badgeText = '', btnLabel = 'SELECT', activeLabel = 'ACTIVE' } = {}) => {
+      const card = document.getElementById(cardId);
+      const btn = document.getElementById(btnId);
+      const badge = document.getElementById(badgeId);
+      const selected = Boolean(tool && snap.buildTool === tool);
+      const enabled = unlocked && !capped;
+
+      if (badge && badgeText) badge.textContent = badgeText;
+      if (card) {
+        card.classList.toggle('is-selected', selected);
+        card.classList.toggle('is-locked', !unlocked);
+        card.classList.toggle('is-capped', unlocked && capped);
+        card.classList.toggle('is-no-gold', unlocked && !capped && !affordable);
+      }
+      if (btn) {
+        btn.disabled = !enabled;
+        btn.className = `engine-btn zs-card-btn ${selected ? 'state-running' : 'state-idle'}`;
+        if (!unlocked) btn.textContent = 'LOCKED';
+        else if (capped) btn.textContent = 'MAX CAP';
+        else if (selected) btn.textContent = activeLabel;
+        else if (!affordable) btn.textContent = 'NO GOLD';
+        else btn.textContent = btnLabel;
+      }
+    };
+
+    const airSupStatusEl = document.getElementById('zs-air-support-status');
+    const airSupBtnEl = document.getElementById('zs-btn-air-support');
+    if (airSupStatusEl) {
+      airSupStatusEl.textContent = !snap.airSupportUnlocked
+        ? 'W5+'
+        : (snap.airSupportCooldown > 0 ? `${Math.ceil(snap.airSupportCooldown)}S` : 'READY');
+    }
+    if (airSupBtnEl) {
+      const airReady = snap.airSupportUnlocked && snap.airSupportCooldown <= 0;
+      airSupBtnEl.disabled = !airReady;
+      airSupBtnEl.className = `engine-btn ${snap.buildTool === 'AIR_SUPPORT' ? 'state-running' : 'state-idle'}`;
+      airSupBtnEl.textContent = !snap.airSupportUnlocked
+        ? 'LOCKED'
+        : (snap.airSupportCooldown > 0 ? `COOLDOWN ${Math.ceil(snap.airSupportCooldown)}S` : (snap.buildTool === 'AIR_SUPPORT' ? 'DRAG ON MAP...' : 'AIR SUPPORT'));
+    }
+
+    const regCapReached = snap.regularAlive >= snap.regularMax;
+    const ppshCapReached = snap.ppshAlive >= snap.ppshMax;
+    const squadFull = snap.squadAlive >= snap.squadMax;
+    if (regCapReached && this.zombieSurvival.buildTool === 'REGULAR') this.zombieSurvival.buildTool = null;
+    if (ppshCapReached && this.zombieSurvival.buildTool === 'PPSH') this.zombieSurvival.buildTool = null;
+
+    setCardState('zs-card-reg', 'zs-btn-reg', 'zs-card-badge-reg', 'REGULAR', {
+      unlocked: true,
+      affordable: snap.gold >= ZS_COSTS.REGULAR_SOLDIER,
+      capped: regCapReached || squadFull,
+      badgeText: `${snap.regularAlive}/${snap.regularMax}`,
+      btnLabel: 'DEPLOY',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-ppsh', 'zs-btn-ppsh', 'zs-card-badge-ppsh', 'PPSH', {
+      unlocked: true,
+      affordable: snap.gold >= ZS_COSTS.PPSH_SOLDIER,
+      capped: ppshCapReached || squadFull,
+      badgeText: `${snap.ppshAlive}/${snap.ppshMax}`,
+      btnLabel: 'DEPLOY',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-foxhole', 'zs-btn-foxhole', 'zs-card-badge-foxhole', 'FOXHOLE', {
+      unlocked: snap.fortificationsUnlocked,
+      affordable: snap.gold >= ZS_COSTS.FOXHOLE,
+      badgeText: snap.fortificationsUnlocked ? 'READY' : 'W2+',
+      btnLabel: 'SELECT',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-trench', 'zs-btn-trench', 'zs-card-badge-trench', 'TRENCH', {
+      unlocked: snap.fortificationsUnlocked,
+      affordable: snap.gold >= ZS_COSTS.TRENCH_PER_M,
+      badgeText: snap.fortificationsUnlocked ? 'DRAG' : 'W2+',
+      btnLabel: 'SELECT',
+      activeLabel: 'DIGGING',
+    });
+    setCardState('zs-card-wire', 'zs-btn-wire', 'zs-card-badge-wire', 'BARBED_WIRE', {
+      unlocked: snap.fortificationsUnlocked,
+      affordable: snap.gold >= 2,
+      badgeText: snap.fortificationsUnlocked ? 'DRAG' : 'W2+',
+      btnLabel: 'SELECT',
+      activeLabel: 'DRAWING',
+    });
+    setCardState('zs-card-watchtower', 'zs-btn-watchtower', 'zs-card-badge-watchtower', 'WATCHTOWER', {
+      unlocked: true,
+      affordable: snap.gold >= ZS_COSTS.WATCHTOWER,
+      capped: snap.watchtowersCount >= snap.watchtowersMax,
+      badgeText: `${snap.watchtowersCount}/${snap.watchtowersMax}`,
+      btnLabel: 'SELECT',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-resupply', 'zs-btn-resupply', 'zs-card-badge-resupply', null, {
+      unlocked: true,
+      affordable: snap.gold >= ZS_COSTS.AMMO_RESUPPLY,
+      capped: Boolean(snap.airdrop?.inProgress),
+      badgeText: snap.airdrop?.inProgress ? 'AIRDROP' : (snap.lowAmmo ? 'LOW!' : 'READY'),
+      btnLabel: snap.airdrop?.inProgress ? 'INBOUND' : 'SUPPLY (120G)',
+    });
+
+    const zoneToggleBtn = document.getElementById('zs-btn-toggle-zone');
+    if (zoneToggleBtn) {
+      zoneToggleBtn.textContent = snap.showDeployZone ? 'ZONE 15M: ON' : 'ZONE 15M: OFF';
+      zoneToggleBtn.className = `engine-btn ${snap.showDeployZone ? 'state-running' : 'state-idle'}`;
+    }
+
+    const ad = snap.airdrop;
+    if (ad) {
+      setText('zs-log-state', ad.statusLabel || 'IDLE');
+      setText('zs-log-dist', ad.inProgress ? `${ad.distanceM}M (${ad.progressPct}%)` : '0M');
+      setText('zs-log-carriers', `${ad.carriersAssigned}/${ad.carriersRequired}`);
+      setText('zs-log-delivered', `+${ad.lastDeliveredRounds || 0} RDS / +${snap.lastDeliveredGrenades || 0} GREN`);
+    }
+
+    const grenCard = document.getElementById('zs-card-grenade');
+    const grenBadge = document.getElementById('zs-btn-grenade');
+    const grenPill = document.getElementById('zs-card-badge-grenade');
+    if (grenCard) {
+      grenCard.classList.toggle('is-locked', !snap.grenadeUnlocked);
+      grenCard.classList.toggle('is-selected', snap.grenadeUnlocked);
+    }
+    if (grenPill) grenPill.textContent = snap.grenadeUnlocked ? '20%' : 'W3+';
+    if (grenBadge) {
+      grenBadge.disabled = true;
+      grenBadge.className = `engine-btn zs-card-btn ${snap.grenadeUnlocked ? 'state-running' : 'state-idle'}`;
+      grenBadge.textContent = snap.grenadeUnlocked ? 'AUTO 20%' : 'LOCKED';
+    }
+
+    // Sync Zombie Variant First-Discovery Popup (bottom-right, 20s auto-dismiss)
+    const discEl = document.getElementById('zs-discovery-popup');
+    if (discEl) {
+      const popup = snap.discoveryPopup;
+      if (!popup) {
+        if (this._zsDiscoveryRenderedId !== null) {
+          discEl.classList.remove('visible');
+          discEl.classList.add('hidden');
+          this._zsDiscoveryRenderedId = null;
+        }
+      } else {
+        if (this._zsDiscoveryRenderedId !== popup.variantId) {
+          this._zsDiscoveryRenderedId = popup.variantId;
+          const d = popup.data;
+          discEl.style.borderLeftColor = d.accentColor || '#e0b34c';
+          discEl.innerHTML =
+            `<div class="zs-disc-kicker"><span>NEW ZOMBIE DISCOVERED</span><span class="zs-disc-threat" style="border-color:${d.accentColor};color:${d.accentColor}">THREAT: ${d.threat}</span></div>` +
+            `<div class="zs-disc-head">` +
+            `<div class="zs-disc-icon">${this._renderZombieVariantIcon(d.iconType, d.accentColor)}</div>` +
+            `<div><div class="zs-disc-name">${d.name}</div><div class="zs-disc-desc">${d.appearance}</div></div>` +
+            `</div>` +
+            `<ul class="zs-disc-stats">${d.stats.map((s) => `<li>${s}</li>`).join('')}</ul>` +
+            `<div class="zs-disc-bar-track"><div class="zs-disc-bar-fill" id="zs-disc-bar-fill" style="background:${d.accentColor};width:100%"></div></div>`;
+          discEl.classList.remove('hidden');
+          requestAnimationFrame(() => discEl.classList.add('visible'));
+        }
+        const bar = document.getElementById('zs-disc-bar-fill');
+        if (bar) {
+          const pct = Math.max(0, Math.min(100, (popup.timer / popup.duration) * 100));
+          bar.style.width = `${pct.toFixed(1)}%`;
+        }
+      }
+    }
+  }
+
+  startZombieSurvival() {
+    this.input.keysDown.clear();
+    this.input.mouseLeftDown = false;
+    if (typeof document !== 'undefined') document.activeElement?.blur?.();
+    this.pauseManager.reset();
+    this._setVictoryCurtain(false);
+    this._victoryFadeTimer = 0;
+    this.bgm.fadeOutAndStop(700);
+    this.appState = 'PLAYING';
+    this.sandbox.active = false;
+    this.activeCampaignId = null;
+    this.playerPanzer = null;
+    this.menuController?.hide();
+    this.hud.setGameplayHudVisible(true);
+    this.setGameMode(GAME_MODE.ZOMBIE_SURVIVAL, 'natural', null, { skipDefaultEnemies: true });
+    this.hasPlayerTank = false;
+    this.targets = [];
+    this.heavyMGs = [];
+    this.artilleryGuns = [];
+    this.zombieSurvival.initBattlefield(this.infantry, this.particles, this.sound);
+    this.zombieBgm.startLoop();
+    const cmdWrap = document.getElementById('hud-infantry-cmd-wrap');
+    if (cmdWrap) cmdWrap.classList.add('hidden');
+    this.camera.x = this.zombieSurvival.centerX;
+    this.camera.y = this.zombieSurvival.centerY;
+    this.camera.setZoom(0.9);
+    this._syncZombieSurvivalHUD();
+  }
+
   startCustomBattle(customCfg) {
     this.pauseManager.reset();
     this._setVictoryCurtain(false);
@@ -1165,6 +1756,7 @@ export class Game {
     this._cleanupBattleEntities();
     this.sound.resetEngineImmediate?.();
     this.sound.stopAllReloadSounds?.();
+    this.sound.stopAircraftAudio?.();
     this.hud.updateSandboxStatus(false, 0);
     this.hud.updateDefenseStatus(false, null);
     this.hud.updateCustomBattleStatus(false, null);
@@ -1178,6 +1770,15 @@ export class Game {
     this._takenEmplacement = null;
     this._emplacementHoldTimer = 0;
     this._emplacementPrompt = null;
+    if (this.zombieSurvival) {
+      this.zombieSurvival.active = false;
+      this.zombieSurvival.zombies?.reset();
+    }
+    this.zombieBgm?.stop();
+    const zsPanel = document.getElementById('hud-zombie-panel');
+    if (zsPanel) zsPanel.classList.add('hidden');
+    const cmdWrap = document.getElementById('hud-infantry-cmd-wrap');
+    if (cmdWrap) cmdWrap.classList.remove('hidden');
     this.releaseCustomPossession();
     this.tutorial?.cleanup();
     this.hud?.updateTutorialHud?.(null);
@@ -1190,10 +1791,13 @@ export class Game {
     this.infantryCommand.reset();
     this._syncInfantryCommandUI();
     this.sound.stopAllReloadSounds();
+    this.sound.stopAircraftAudio?.();
     this._closeReinforcementMenu();
     this.targets = [];
     this.heavyMGs = [];
     this.artilleryGuns = [];
+    this.zombieSurvival?.restoreWorldDimensions?.();
+    this.zombieSurvival = new ZombieSurvivalManager();
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
     this._emplacementHoldTimer = 0;
@@ -1208,6 +1812,8 @@ export class Game {
       this.gameMode = GAME_MODE.SOVIET_TRENCH_DEFENSE;
     } else if (mode === GAME_MODE.CUSTOM_BATTLE) {
       this.gameMode = GAME_MODE.CUSTOM_BATTLE;
+    } else if (mode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.gameMode = GAME_MODE.ZOMBIE_SURVIVAL;
     } else if (mode === GAME_MODE.FIRING_RANGE) {
       this.gameMode = GAME_MODE.FIRING_RANGE;
     } else {
@@ -1382,14 +1988,18 @@ export class Game {
     // Clamp dt to prevent huge jumps after tab switching
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
-    this._update(dt);
-    // While paused the world is static: keep the last drawn frame instead of re-rasterizing it
-    const frozen = this.appState === 'PLAYING' && this.pauseManager.isPaused;
-    if (!frozen || !this._pausedFrameDrawn) {
-      const r0 = performance.now();
-      this._render();
-      this.perf.recordFrame(rawDt * 1000, performance.now() - r0);
-      this._pausedFrameDrawn = frozen;
+    try {
+      this._update(dt);
+      // While paused the world is static: keep the last drawn frame instead of re-rasterizing it
+      const frozen = this.appState === 'PLAYING' && this.pauseManager.isPaused;
+      if (!frozen || !this._pausedFrameDrawn) {
+        const r0 = performance.now();
+        this._render();
+        this.perf.recordFrame(rawDt * 1000, performance.now() - r0);
+        this._pausedFrameDrawn = frozen;
+      }
+    } catch (err) {
+      console.error('[GameLoop]', err);
     }
 
     requestAnimationFrame(this._loop);
@@ -1443,7 +2053,12 @@ export class Game {
     }
 
     if (escFresh) {
-      if (this.reinforcementMenuOpen) {
+      if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && this.zombieSurvival.buildTool) {
+        this.zombieSurvival.buildTool = null;
+        this.zombieSurvival.trenchDragStart = null;
+        this.zombieSurvival.wireDragStart = null;
+        this._syncZombieSurvivalHUD();
+      } else if (this.reinforcementMenuOpen) {
         this._closeReinforcementMenu();
       } else if (this.infantryCommand.active) {
         if (this.infantryCommand.dragBox.active) {
@@ -1484,7 +2099,12 @@ export class Game {
     // Toggle Reinforcement Request Menu (T) and close on ESC (Firing Range Mode only)
     const tDown = !tutActive && this.input.isDown('KeyT');
     if (tDown && !this._tWasDown && this.isCombatMode()) {
-      if (this.reinforcementMenuOpen) {
+      if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && this.zombieSurvival.buildTool) {
+        this.zombieSurvival.buildTool = null;
+        this.zombieSurvival.trenchDragStart = null;
+        this.zombieSurvival.wireDragStart = null;
+        this._syncZombieSurvivalHUD();
+      } else if (this.reinforcementMenuOpen) {
         this._closeReinforcementMenu();
       } else {
         this._openReinforcementMenu();
@@ -1591,6 +2211,11 @@ export class Game {
       }
     }
 
+    // Camera WASD panning in Zombie Survival Mode
+    if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && !modalOpen) {
+      this.camera.updateSpectator(this.input, dt, window.innerWidth, window.innerHeight);
+    }
+
     const allEnemyAndAllied = [...this.targets, ...this.reinforcements.friendlyTanks];
     const isCombatRange = this.isCombatMode() || (this.sandbox.active && this.sandbox.combatEnabled);
     if (this.hasPlayerTank) {
@@ -1647,10 +2272,14 @@ export class Game {
       }
     }
     this._syncReinforcementUI();
+    const projInfantry =
+      this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL
+        ? [...this.infantry, ...this.zombieSurvival.zombies.activeZombies]
+        : this.infantry;
     this.projectiles.update(
       dt,
       this.targets,
-      this.infantry,
+      projInfantry,
       this.environment,
       this.hasPlayerTank ? this.tank : null,
       this.reinforcements.friendlyTanks
@@ -1705,6 +2334,13 @@ export class Game {
         ...this.targets,
       ],
       infantry: this.infantry,
+      zombiePool: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? this.zombieSurvival.zombies : null,
+      zombieSurvival: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? this.zombieSurvival : null,
+      towerReservedTargets: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? new Map() : null,
+      baseAnchor: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL
+        ? { x: this.zombieSurvival.centerX, y: this.zombieSurvival.centerY }
+        : null,
+      baseMaxRadiusPx: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? BASE_RADIUS_PX : 0,
       heavyMGs: this.heavyMGs,
       artilleryGuns: this.artilleryGuns,
       throwables: this.gameMode === GAME_MODE.CUSTOM_BATTLE ? this.throwables : null,
@@ -1723,11 +2359,32 @@ export class Game {
       listenerY: this.camera.y,
       input: infantryCmdInput,
       mouseWorld,
-      combatEnabled: isCombatRange,
+      combatEnabled: isCombatRange || this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL,
       voiceSystem: this.infantryVoice,
     };
     for (const soldier of this.infantry) {
       soldier.update(dt, this.particles, this.targets, aiContext);
+    }
+    if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.zombieSurvival.update(dt, {
+        infantry: this.infantry,
+        particles: this.particles,
+        sound: this.sound,
+        camera: this.camera,
+      });
+      this._syncZombieSurvivalHUD();
+      if (this.zombieSurvival.waveState === 'GAME_OVER' && this.appState === 'PLAYING') {
+        this.appState = 'GAME_OVER';
+        this.sound?.stopAircraftAudio?.();
+        this.hud.setGameplayHudVisible(false);
+        this.menuController?.showGameOver('Tất cả lực lượng phòng thủ đã tử trận — Christmas Zombie Survival thất bại.');
+      } else if (this.zombieSurvival.waveState === 'CAMPAIGN_WON' && this.appState === 'PLAYING') {
+        this.appState = 'VICTORY';
+        this.sound?.stopAircraftAudio?.();
+        this.hud.setGameplayHudVisible(false);
+        this.bgm.startOrResume();
+        this.menuController?.showCampaignVictory('campaign_02');
+      }
     }
     this.crewReplacement.update(dt, {
       infantry: this.infantry,
@@ -1934,8 +2591,11 @@ export class Game {
     viewBounds.minY = this.camera.y - vh * vm;
     viewBounds.maxY = this.camera.y + vh * vm;
 
-    // 1. Grid (Simulation) or Natural Terrain + Craters (Firing Range)
-    if (isFiringRange) {
+    // 1. Grid (Simulation), Zombie Survival Battlefield, or Natural Terrain + Craters
+    if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      const mw = this.camera.screenToWorld(this.input.mouseScreenX, this.input.mouseScreenY, vw, vh);
+      this.zombieSurvival.renderWorld(ctx, viewBounds, mw, this.infantry);
+    } else if (isFiringRange) {
       this.environment.renderTerrain(ctx);
       this.environment.renderGroundZones(ctx, viewBounds);
     } else {
@@ -1947,10 +2607,14 @@ export class Game {
     this.trackSystem.render(ctx, viewBounds, isFiringRange);
     this.particles.renderTrackMarks(ctx, viewBounds);
     this.particles.renderBloodMarks(ctx, viewBounds);
-    this.environment.renderLowVegetation(ctx, this.tank, viewBounds);
+    if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.environment.renderLowVegetation(ctx, this.tank, viewBounds);
+    }
 
-    // 3. Subtle aim line from 85mm muzzle
-    this._renderAimSightLine(ctx);
+    // 3. Subtle aim line from 85mm muzzle (only when player tank exists)
+    if (this.hasPlayerTank) {
+      this._renderAimSightLine(ctx);
+    }
 
     // 3b. Neutralized infantry on ground (under vehicles)
     for (const s of this.infantry) {
@@ -2032,8 +2696,10 @@ export class Game {
     }
 
     // 5. Overhead dugout roofs, tall standing vegetation & canopies (above vehicles/infantry) + 6. Effects
-    this.environment.renderOverhead(ctx, viewBounds);
-    this.environment.renderTallVegetation(ctx, this.tank, viewBounds);
+    if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.environment.renderOverhead(ctx, viewBounds);
+      this.environment.renderTallVegetation(ctx, this.tank, viewBounds);
+    }
     this.particles.render(ctx, viewBounds);
     this.particles.renderSmokeClouds(ctx, viewBounds);
     this.infantryVoice.renderCallouts(ctx);
@@ -2100,13 +2766,17 @@ export class Game {
 
     this.minimap.render({
       environment: this.environment,
-      playerTank: this.tank,
+      playerTank: this.hasPlayerTank ? this.tank : null,
       friendlyTanks: this.reinforcements.friendlyTanks,
       controlledSoldier: this.controlMode === CONTROL_MODE.INFANTRY_CONTROL ? this.controlledSoldier : null,
       targets: this.targets,
       infantry: this.infantry,
+      zombieSurvival: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? this.zombieSurvival : null,
     });
 
+    if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      this.zombieSurvival.renderScreenWeather(ctx, this.dpr, vw, vh);
+    }
     this.infantryCommand.renderScreenOverlay(
       ctx,
       this.dpr,

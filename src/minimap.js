@@ -80,7 +80,13 @@ export class TacticalMinimap {
 
     ctx.clearRect(0, 0, size, size);
 
-    if (environment.mode === GAME_MODE.FIRING_RANGE) {
+    if (environment.mode === GAME_MODE.ZOMBIE_SURVIVAL) {
+      ctx.fillStyle = '#c8d3dc';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = 'rgba(240, 247, 253, 0.45)';
+      ctx.fillRect(size * 0.12, size * 0.15, size * 0.35, size * 0.25);
+      ctx.fillRect(size * 0.52, size * 0.58, size * 0.32, size * 0.28);
+    } else if (environment.mode === GAME_MODE.FIRING_RANGE) {
       // Base green terrain
       ctx.fillStyle = '#2d3f22';
       ctx.fillRect(0, 0, size, size);
@@ -404,7 +410,7 @@ export class TacticalMinimap {
     ctx.restore();
   }
 
-  render({ environment, playerTank, friendlyTanks = [], controlledSoldier = null, targets = [], infantry = [] }) {
+  render({ environment, playerTank, friendlyTanks = [], controlledSoldier = null, targets = [], infantry = [], zombieSurvival = null }) {
     if (!this.visible || !this.ctx || !this.canvas || !environment) return;
 
     const standingCount = this._countStandingObstacles(environment);
@@ -443,6 +449,133 @@ export class TacticalMinimap {
       const srcW = ((halfViewW * 2) / worldW) * this._cacheSize;
       const srcH = ((halfViewH * 2) / worldH) * this._cacheSize;
       ctx.drawImage(this._cacheCanvas, srcX, srcY, srcW, srcH, 0, 0, cw, ch);
+    }
+
+    // 1b. Zombie Survival 30m base perimeter, fortifications, and active zombies
+    if (zombieSurvival && zombieSurvival.active) {
+      const center = this._worldToMini(zombieSurvival.centerX, zombieSurvival.centerY, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+      const scaleX = cw / (halfViewW * 2);
+      ctx.save();
+      // Single 15m Soldier Deploy Zone perimeter on minimap (respects showDeployZone toggle)
+      if (zombieSurvival.showDeployZone) {
+        ctx.strokeStyle = 'rgba(62, 184, 114, 0.85)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, 210 * scaleX, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Airdrop Crate, Rally Point & Transport Aircraft markers on minimap
+      const ad = zombieSurvival.airdrop;
+      if (ad && ad.state !== 'IDLE' && ad.state !== 'DELIVERED') {
+        // Rally point cross at center
+        ctx.strokeStyle = '#f5c842';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(center.x - 3.5, center.y);
+        ctx.lineTo(center.x + 3.5, center.y);
+        ctx.moveTo(center.x, center.y - 3.5);
+        ctx.lineTo(center.x, center.y + 3.5);
+        ctx.stroke();
+
+        // Planned forward supply route + active crate marker
+        if (ad.crate && ad.crate.active) {
+          const cp = this._worldToMini(ad.crate.x, ad.crate.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+          ctx.strokeStyle = 'rgba(245, 200, 66, 0.72)';
+          ctx.lineWidth = 1.1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cp.x, cp.y);
+          ctx.lineTo(center.x, center.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#f5c842';
+          ctx.strokeStyle = '#241b0c';
+          ctx.lineWidth = 1.0;
+          ctx.fillRect(cp.x - 3, cp.y - 3, 6, 6);
+          ctx.strokeRect(cp.x - 3, cp.y - 3, 6, 6);
+        }
+
+        // Incoming aircraft marker
+        if (ad.aircraft && ad.aircraft.active) {
+          const ap = this._worldToMini(ad.aircraft.x, ad.aircraft.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+          ctx.fillStyle = '#d4f0ff';
+          ctx.beginPath();
+          ctx.arc(ap.x, ap.y, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = '#5c4c3c';
+      for (const fh of zombieSurvival.foxholes || []) {
+        const p = this._worldToMini(fh.x, fh.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#3d3328';
+      ctx.lineWidth = 2.0;
+      for (const tr of zombieSurvival.trenches || []) {
+        const p1 = this._worldToMini(tr.x1, tr.y1, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        const p2 = this._worldToMini(tr.x2, tr.y2, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#9aa8b4';
+      ctx.lineWidth = 1.4;
+      for (const bw of zombieSurvival.barbedWires || []) {
+        if (bw.destroyed) continue;
+        const dx = Math.cos(bw.angle) * (bw.lengthPx * 0.5);
+        const dy = Math.sin(bw.angle) * (bw.lengthPx * 0.5);
+        const p1 = this._worldToMini(bw.x - dx, bw.y - dy, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        const p2 = this._worldToMini(bw.x + dx, bw.y + dy, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      // Combat Watchtower squares on minimap
+      ctx.fillStyle = '#d9b56c';
+      ctx.strokeStyle = '#241b0c';
+      ctx.lineWidth = 0.9;
+      for (const wt of zombieSurvival.watchtowers || []) {
+        if (!wt || wt.destroyed) continue;
+        const wp = this._worldToMini(wt.x, wt.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.fillRect(wp.x - 2.6, wp.y - 2.6, 5.2, 5.2);
+        ctx.strokeRect(wp.x - 2.6, wp.y - 2.6, 5.2, 5.2);
+      }
+      const eliteList = [];
+      ctx.fillStyle = '#e0483e';
+      for (const z of zombieSurvival.zombies?.activeZombies || []) {
+        if (!z.alive) continue;
+        if (z.isEliteArmored) {
+          eliteList.push(z);
+          continue;
+        }
+        const zp = this._worldToMini(z.x, z.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.fillRect(zp.x - 1, zp.y - 1, 2.2, 2.2);
+      }
+      // Distinct gold-bordered crimson diamond icon for Elite Armored Zombies
+      for (const ez of eliteList) {
+        const zp = this._worldToMini(ez.x, ez.y, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+        ctx.fillStyle = '#ff2e2e';
+        ctx.strokeStyle = '#ffd257';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(zp.x, zp.y - 3.8);
+        ctx.lineTo(zp.x + 3.8, zp.y);
+        ctx.lineTo(zp.x, zp.y + 3.8);
+        ctx.lineTo(zp.x - 3.8, zp.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 2. Enemy markers (Fog-of-War filtered in Firing Range Mode)

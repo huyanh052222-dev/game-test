@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68">
+  <rect width="120" height="68" fill="#1a2025"/>
+  <rect x="0" y="0" width="120" height="68" fill="#c7d5e0" opacity="0.08"/>
+  <!-- Zig-zag trench outer dirt berm -->
+  <polyline points="12,50 42,24 78,44 108,18" fill="none" stroke="#6c5e4d" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Wooden revetment edge -->
+  <polyline points="12,50 42,24 78,44 108,18" fill="none" stroke="#8c7556" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>
+  <!-- Deep interior trench floor -->
+  <polyline points="12,50 42,24 78,44 108,18" fill="none" stroke="#1f1b16" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Firing step indicator -->
+  <polyline points="12,50 42,24 78,44 108,18" fill="none" stroke="#383028" stroke-width="4" stroke-dasharray="6 6"/>
+</svg>

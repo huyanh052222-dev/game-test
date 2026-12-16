@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68">
+  <rect width="120" height="68" fill="#241c18"/>
+  <circle cx="60" cy="36" r="24" fill="rgba(201,136,107,0.1)"/>
+  <!-- Soviet F-1 Fragmentation Grenade -->
+  <rect x="55" y="14" width="10" height="8" rx="1.5" fill="#6b7367" stroke="#1c211b" stroke-width="1.4"/>
+  <!-- Safety spoon & pin ring -->
+  <path d="M64 16 Q75 18 74 36" fill="none" stroke="#8c9688" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="51" cy="18" r="4.2" fill="none" stroke="#cfd6cb" stroke-width="1.5"/>
+  <!-- Pineapple body -->
+  <ellipse cx="60" cy="41" rx="14" ry="17" fill="#4c5c3e" stroke="#1a2115" stroke-width="2"/>
+  <!-- Fragmentation grid -->
+  <g stroke="#283320" stroke-width="1.2">
+    <line x1="48" y1="34" x2="72" y2="34"/>
+    <line x1="46" y1="41" x2="74" y2="41"/>
+    <line x1="48" y1="48" x2="72" y2="48"/>
+    <line x1="54" y1="25" x2="54" y2="57"/>
+    <line x1="60" y1="24" x2="60" y2="58"/>
+    <line x1="66" y1="25" x2="66" y2="57"/>
+  </g>
+</svg>

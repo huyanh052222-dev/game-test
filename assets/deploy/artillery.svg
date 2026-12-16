@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 68">
+  <rect width="120" height="68" fill="#231e16"/>
+  <!-- 10m Targeting Reticle Background -->
+  <circle cx="84" cy="34" r="22" fill="rgba(245,200,66,0.1)" stroke="#f5c842" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <circle cx="84" cy="34" r="6" fill="none" stroke="#ff5e4d" stroke-width="1.6"/>
+  <circle cx="84" cy="34" r="2" fill="#ff5e4d"/>
+  <line x1="73" y1="34" x2="95" y2="34" stroke="#ff5e4d" stroke-width="1.1"/>
+  <line x1="84" y1="23" x2="84" y2="45" stroke="#ff5e4d" stroke-width="1.1"/>
+  <!-- Soviet ZiS-3 Field Gun Silhouette -->
+  <line x1="16" y1="51" x2="42" y2="44" stroke="#5a664b" stroke-width="4" stroke-linecap="round"/>
+  <rect x="44" y="29" width="26" height="5" rx="1.5" fill="#4e5942" stroke="#1c2117" stroke-width="1.3" transform="rotate(-12 48 34)"/>
+  <path d="M40 25 L48 25 L46 47 L38 47 Z" fill="#5e6b4f" stroke="#1e2418" stroke-width="1.5"/>
+  <circle cx="44" cy="48" r="9.5" fill="#2c302b" stroke="#141714" stroke-width="2"/>
+  <circle cx="44" cy="48" r="4" fill="#6d7a5d"/>
+</svg>

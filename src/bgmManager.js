@@ -238,3 +238,132 @@ export class BgmManager {
     };
   }
 }
+
+export const ZOMBIE_BGM_TRACKS = [
+  './assets/sounds/zombie_bgm_1.m4a',
+  './assets/sounds/zombie_bgm_2.m4a',
+];
+
+/**
+ * Looping playlist BGM dedicated exclusively to CHRISTMAS ZOMBIE SURVIVAL.
+ * Plays track 1 -> track 2 -> track 1 continuously while active, syncing mute/volume
+ * with the global BgmManager settings.
+ */
+export class ZombiePlaylistBgm {
+  constructor({
+    tracks = ZOMBIE_BGM_TRACKS,
+    bgmManager = null,
+    audioFactory = null,
+  } = {}) {
+    this.tracks = Array.isArray(tracks) && tracks.length > 0 ? [...tracks] : [...ZOMBIE_BGM_TRACKS];
+    this.bgmManager = bgmManager;
+    this.trackIndex = 0;
+    this.active = false;
+    this._unlockBound = false;
+
+    if (typeof audioFactory === 'function') {
+      this._audio = audioFactory(this.tracks[0]);
+    } else if (typeof Audio !== 'undefined') {
+      this._audio = new Audio();
+      this._audio.preload = 'auto';
+      this._audio.src = this.tracks[0];
+    } else {
+      this._audio = null;
+    }
+
+    if (this._audio) {
+      this._audio.loop = false;
+      this._syncFromSettings();
+      this._audio.addEventListener?.('ended', () => {
+        if (!this.active) return;
+        this.trackIndex = (this.trackIndex + 1) % this.tracks.length;
+        this._audio.src = this.tracks[this.trackIndex];
+        this._audio.currentTime = 0;
+        this._safePlay();
+      });
+    }
+  }
+
+  _isEnabled() {
+    return this.bgmManager ? Boolean(this.bgmManager.enabled) : true;
+  }
+
+  _getVolume() {
+    return this.bgmManager ? this.bgmManager.volume : 0.6;
+  }
+
+  _syncFromSettings() {
+    if (!this._audio) return;
+    this._audio.muted = !this._isEnabled();
+    this._audio.volume = this._getVolume();
+  }
+
+  bindAutoplayUnlock(target = typeof window !== 'undefined' ? window : null) {
+    if (this._unlockBound || !target?.addEventListener) return;
+    this._unlockBound = true;
+    const onInteract = () => {
+      if (this.active && this._isEnabled() && this._audio && this._audio.paused) {
+        this._safePlay();
+      }
+    };
+    target.addEventListener('pointerdown', onInteract, { capture: true, passive: true });
+    target.addEventListener('keydown', onInteract, { capture: true, passive: true });
+    target.addEventListener('touchstart', onInteract, { capture: true, passive: true });
+  }
+
+  _safePlay() {
+    if (!this._audio || !this.active || !this._isEnabled()) return Promise.resolve(false);
+    this._syncFromSettings();
+    try {
+      const res = this._audio.play();
+      if (res && typeof res.then === 'function') {
+        return res.then(() => true).catch(() => false);
+      }
+      return Promise.resolve(true);
+    } catch {
+      return Promise.resolve(false);
+    }
+  }
+
+  startLoop() {
+    this.active = true;
+    if (!this._audio) return;
+    this.trackIndex = 0;
+    this._audio.src = this.tracks[0];
+    this._audio.currentTime = 0;
+    this._syncFromSettings();
+    if (this._isEnabled()) {
+      this._safePlay();
+    }
+  }
+
+  syncSettings() {
+    this._syncFromSettings();
+    if (!this._audio || !this.active) return;
+    if (!this._isEnabled() && !this._audio.paused) {
+      this._audio.pause();
+    } else if (this._isEnabled() && this._audio.paused) {
+      this._safePlay();
+    }
+  }
+
+  stop() {
+    this.active = false;
+    if (this._audio) {
+      if (!this._audio.paused) this._audio.pause();
+      this._audio.currentTime = 0;
+    }
+  }
+
+  getSnapshot() {
+    return {
+      active: this.active,
+      trackIndex: this.trackIndex,
+      currentTrack: this.tracks[this.trackIndex],
+      tracks: this.tracks,
+      isPlaying: Boolean(this._audio && !this._audio.paused),
+      enabled: this._isEnabled(),
+      volume: Math.round(this._getVolume() * 100),
+    };
+  }
+}

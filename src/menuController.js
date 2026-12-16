@@ -105,9 +105,16 @@ export class MenuController {
           this.hide();
           this.callbacks.onOpenCustomBattle?.();
           break;
+        case 'start-zombie-survival':
+          this.hide();
+          this.callbacks.onStartZombieSurvival?.();
+          break;
         case 'retry-campaign':
-          if (this.state.campaignSelection.missionId) {
-            this.hide();
+          this.hide();
+          if (typeof document !== 'undefined') document.activeElement?.blur?.();
+          if (typeof this.callbacks.onRetry === 'function') {
+            this.callbacks.onRetry();
+          } else if (this.state.campaignSelection.missionId) {
             this.callbacks.onStartCampaign?.(this.state.campaignSelection.missionId);
           }
           break;
@@ -283,8 +290,13 @@ export class MenuController {
             <span class="pc-btn-label">CUSTOM BATTLE</span>
             <span class="pc-btn-sub">TRẬN ĐÁNH GIẢ LẬP</span>
           </button>
-          <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SETTINGS}">
+          <button type="button" class="pc-menu-btn" data-action="start-zombie-survival">
             <span class="pc-btn-idx">05</span>
+            <span class="pc-btn-label">CHRISTMAS ZOMBIE SURVIVAL</span>
+            <span class="pc-btn-sub">SINH TỒN GIÁNG SINH (10 WAVES)</span>
+          </button>
+          <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SETTINGS}">
+            <span class="pc-btn-idx">06</span>
             <span class="pc-btn-label">SETTINGS</span>
             <span class="pc-btn-sub">CÀI ĐẶT</span>
           </button>
@@ -565,6 +577,7 @@ export class MenuController {
   }
 
   _renderGameOver() {
+    const isCampaign = Boolean(this.callbacks.isCampaignMode?.());
     return `
       <div class="pc-menu-box pc-outcome-box gameover">
         <div class="pc-outcome-kicker">MISSION FAILED</div>
@@ -574,9 +587,10 @@ export class MenuController {
           <button type="button" class="pc-menu-btn primary" data-action="retry-campaign">
             <span class="pc-btn-label">THỬ LẠI (RETRY)</span>
           </button>
+          ${isCampaign ? `
           <button type="button" class="pc-menu-btn" data-action="return-campaign-select">
             <span class="pc-btn-label">VỀ CHIẾN DỊCH (CAMPAIGN SELECT)</span>
-          </button>
+          </button>` : ''}
           <button type="button" class="pc-menu-btn" data-action="return-main-menu">
             <span class="pc-btn-label">VỀ MÀN HÌNH CHÍNH (MAIN MENU)</span>
           </button>

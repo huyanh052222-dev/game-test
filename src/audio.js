@@ -1250,6 +1250,126 @@ export class SoundEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.03);
     }
+    if (this.muted) {
+      this.stopAircraftAudio();
+    }
     return this.muted;
+  }
+
+  updateAircraftAudio({ active = false, x = 0, y = 0, listenerX = 0, listenerY = 0, maxDistPx = 3200 } = {}) {
+    if (!active || !this.initialized || this.muted || !this.ctx || !this.engineBus) {
+      this.stopAircraftAudio();
+      return;
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+
+    const distPx = Math.hypot(x - listenerX, y - listenerY);
+    if (distPx >= maxDistPx) {
+      if (this._aircraftAudio) {
+        this._aircraftAudio.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+      }
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    if (!this._aircraftAudio) {
+      // Twin-engine Klimov M-105 V12 piston drone (two slightly detuned oscillators for authentic twin-prop beat)
+      const oscL = this.ctx.createOscillator();
+      const oscR = this.ctx.createOscillator();
+      oscL.type = 'sawtooth';
+      oscR.type = 'sawtooth';
+      oscL.frequency.setValueAtTime(55.5, now);
+      oscR.frequency.setValueAtTime(57.9, now);
+
+      const propNoise = this.ctx.createBufferSource();
+      propNoise.buffer = this._noiseBuffer || this._createNoiseBuffer(1.5);
+      propNoise.loop = true;
+
+      const propFilter = this.ctx.createBiquadFilter();
+      propFilter.type = 'bandpass';
+      propFilter.frequency.setValueAtTime(175, now);
+      propFilter.Q.setValueAtTime(1.2, now);
+
+      const propGain = this.ctx.createGain();
+      propGain.gain.setValueAtTime(0.35, now);
+
+      const lpFilter = this.ctx.createBiquadFilter();
+      lpFilter.type = 'lowpass';
+      lpFilter.frequency.setValueAtTime(280, now);
+      lpFilter.Q.setValueAtTime(0.8, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      const panner = typeof this.ctx.createStereoPanner === 'function' ? this.ctx.createStereoPanner() : null;
+
+      oscL.connect(lpFilter);
+      oscR.connect(lpFilter);
+      propNoise.connect(propFilter);
+      propFilter.connect(propGain);
+      propGain.connect(lpFilter);
+      lpFilter.connect(gain);
+
+      if (panner) {
+        gain.connect(panner);
+        panner.connect(this.engineBus);
+      } else {
+        gain.connect(this.engineBus);
+      }
+
+      oscL.start(now);
+      oscR.start(now);
+      propNoise.start(now);
+
+      this._aircraftAudio = { oscL, oscR, propNoise, propFilter, propGain, lpFilter, gain, panner };
+    }
+
+    const normDist = distPx / maxDistPx;
+    const distanceFalloff = Math.max(0, 1 - normDist * normDist);
+    const atten = (1 / (1 + Math.pow(distPx / 420, 1.45))) * distanceFalloff;
+    const targetGain = Math.max(0, Math.min(0.24, 0.24 * atten));
+    const cutoffHz = 180 + 240 * Math.min(1, atten * 1.35);
+
+    this._aircraftAudio.gain.gain.setTargetAtTime(targetGain, now, 0.06);
+    this._aircraftAudio.lpFilter.frequency.setTargetAtTime(cutoffHz, now, 0.08);
+    if (this._aircraftAudio.panner) {
+      const pan = Math.max(-0.85, Math.min(0.85, (x - listenerX) / 700));
+      this._aircraftAudio.panner.pan.setTargetAtTime(pan, now, 0.05);
+    }
+  }
+
+  stopAircraftAudio() {
+    const nodes = this._aircraftAudio;
+    if (!nodes) return;
+    this._aircraftAudio = null;
+    try {
+      const now = this.ctx ? this.ctx.currentTime : 0;
+      if (this.ctx && nodes.gain) {
+        nodes.gain.gain.cancelScheduledValues(now);
+        nodes.gain.gain.setTargetAtTime(0, now, 0.03);
+      }
+      const stopAt = now + 0.08;
+      nodes.oscL?.stop(stopAt);
+      nodes.oscR?.stop(stopAt);
+      nodes.propNoise?.stop(stopAt);
+      setTimeout(() => {
+        try {
+          nodes.oscL?.disconnect();
+          nodes.oscR?.disconnect();
+          nodes.propNoise?.disconnect();
+          nodes.propFilter?.disconnect();
+          nodes.propGain?.disconnect();
+          nodes.lpFilter?.disconnect();
+          nodes.gain?.disconnect();
+          nodes.panner?.disconnect();
+        } catch {
+          // Ignore cleanup errors
+        }
+      }, 120);
+    } catch {
+      // Ignore cleanup errors
+    }
   }
 }
