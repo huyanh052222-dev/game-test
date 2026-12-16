@@ -3,15 +3,15 @@
  */
 import { CONFIG } from './config.js';
 import { InputManager } from './input.js';
-import { SoundEngine } from './audio.js?v=63';
+import { SoundEngine } from './audio.js?v=64';
 import { Camera } from './camera.js?v=24';
 import { ParticleSystem } from './particle.js?v=31';
-import { ProjectileManager } from './projectile.js?v=63';
+import { ProjectileManager } from './projectile.js?v=64';
 import { Tank } from './tank.js?v=9';
 import { HUD } from './hud.js?v=35';
 import { PanzerIIITarget } from './target.js?v=20';
 import { CombatDebugOverlay } from './combat/debugMode.js';
-import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=63';
+import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=64';
 import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=35';
 import { MODULE_STATE } from './combat/armorData.js';
 import { TacticalMinimap } from './minimap.js?v=60';
@@ -31,7 +31,7 @@ import { TutorialManager } from './tutorial.js?v=28';
 import { PauseManager } from './pauseManager.js?v=28';
 import { BgmManager, ZombiePlaylistBgm } from './bgmManager.js?v=36';
 import { PerformanceManager } from './performance.js?v=31';
-import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=63';
+import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=64';
 
 export const CONTROL_MODE = {
   TANK_CONTROL: 'TANK_CONTROL',
@@ -1185,6 +1185,7 @@ export class Game {
       ['zs-btn-watchtower', 'WATCHTOWER'],
       ['zs-btn-artillery', 'ARTILLERY'],
       ['zs-btn-air-support', 'AIR_SUPPORT'],
+      ['zs-btn-katyusha', 'KATYUSHA'],
     ];
     for (const [id, tool] of toolBtns) {
       const btn = document.getElementById(id);
@@ -1197,10 +1198,22 @@ export class Game {
           this.zombieSurvival.wireDragStart = null;
           this.zombieSurvival.airSupportDragStart = null;
           this.zombieSurvival.airSupportDragEnd = null;
+          this.zombieSurvival.katyushaDragStart = null;
+          this.zombieSurvival.katyushaDragEnd = null;
           this._syncZombieSurvivalHUD();
           btn.blur();
         });
       }
+    }
+    const artUpgradeBtn = document.getElementById('zs-btn-artillery-upgrade');
+    if (artUpgradeBtn) {
+      artUpgradeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        this.zombieSurvival.buyArtilleryUpgrade();
+        this._syncZombieSurvivalHUD();
+        artUpgradeBtn.blur();
+      });
     }
     const resupplyBtn = document.getElementById('zs-btn-resupply');
     if (resupplyBtn) {
@@ -1252,6 +1265,11 @@ export class Game {
         this.zombieSurvival.airSupportDragStart = { x: mw.x, y: mw.y };
         this.zombieSurvival.airSupportDragEnd = { x: mw.x, y: mw.y };
         this._syncZombieSurvivalHUD();
+      } else if (this.zombieSurvival.buildTool === 'KATYUSHA' && (e.button === 0 || e.pointerType === 'touch')) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        this.zombieSurvival.katyushaDragStart = { x: mw.x, y: mw.y };
+        this.zombieSurvival.katyushaDragEnd = { x: mw.x, y: mw.y };
+        this._syncZombieSurvivalHUD();
       }
     });
     window.addEventListener('pointermove', (e) => {
@@ -1259,6 +1277,9 @@ export class Game {
       if (this.zombieSurvival.buildTool === 'AIR_SUPPORT' && this.zombieSurvival.airSupportDragStart) {
         const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
         this.zombieSurvival.airSupportDragEnd = { x: mw.x, y: mw.y };
+      } else if (this.zombieSurvival.buildTool === 'KATYUSHA' && this.zombieSurvival.katyushaDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        this.zombieSurvival.katyushaDragEnd = { x: mw.x, y: mw.y };
       }
     });
     window.addEventListener('pointerup', (e) => {
@@ -1269,6 +1290,15 @@ export class Game {
         this.zombieSurvival.airSupportDragStart = null;
         this.zombieSurvival.airSupportDragEnd = null;
         if (this.zombieSurvival.triggerAirSupport(st.x, st.y, mw.x, mw.y)) {
+          this.zombieSurvival.buildTool = null;
+        }
+        this._syncZombieSurvivalHUD();
+      } else if (this.zombieSurvival.buildTool === 'KATYUSHA' && this.zombieSurvival.katyushaDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        const st = this.zombieSurvival.katyushaDragStart;
+        this.zombieSurvival.katyushaDragStart = null;
+        this.zombieSurvival.katyushaDragEnd = null;
+        if (this.zombieSurvival.triggerKatyusha(st.x, st.y, mw.x, mw.y)) {
           this.zombieSurvival.buildTool = null;
         }
         this._syncZombieSurvivalHUD();
@@ -1284,6 +1314,8 @@ export class Game {
         this.zombieSurvival.wireDragStart = null;
         this.zombieSurvival.airSupportDragStart = null;
         this.zombieSurvival.airSupportDragEnd = null;
+        this.zombieSurvival.katyushaDragStart = null;
+        this.zombieSurvival.katyushaDragEnd = null;
         this._syncZombieSurvivalHUD();
         return;
       }
@@ -1350,9 +1382,17 @@ export class Game {
       if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL || this.appState !== 'PLAYING') return;
       if (e.code === 'KeyR' && this.zombieSurvival.buildTool === 'BARBED_WIRE') {
         this.zombieSurvival.previewAngle += Math.PI * 0.25;
-      } else if (e.code === 'Escape' && (this.zombieSurvival.buildTool === 'AIR_SUPPORT' || this.zombieSurvival.airSupportDragStart)) {
+      } else if (
+        e.code === 'Escape' &&
+        (this.zombieSurvival.buildTool === 'AIR_SUPPORT' ||
+          this.zombieSurvival.airSupportDragStart ||
+          this.zombieSurvival.buildTool === 'KATYUSHA' ||
+          this.zombieSurvival.katyushaDragStart)
+      ) {
         this.zombieSurvival.airSupportDragStart = null;
         this.zombieSurvival.airSupportDragEnd = null;
+        this.zombieSurvival.katyushaDragStart = null;
+        this.zombieSurvival.katyushaDragEnd = null;
         this.zombieSurvival.buildTool = null;
         this._syncZombieSurvivalHUD();
       }
@@ -1476,6 +1516,11 @@ export class Game {
         discEl.classList.remove('visible');
         discEl.classList.add('hidden');
       }
+      const swEl = document.getElementById('zs-special-wave-banner');
+      if (swEl) {
+        swEl.classList.remove('visible');
+        swEl.classList.add('hidden');
+      }
       this._zsDiscoveryRenderedId = null;
       return;
     }
@@ -1485,6 +1530,23 @@ export class Game {
       const el = document.getElementById(id);
       if (el) el.textContent = v;
     };
+    const swBannerEl = document.getElementById('zs-special-wave-banner');
+    if (swBannerEl) {
+      const b = snap.specialWaveBanner;
+      if (b && b.timer > 0) {
+        setText('zs-special-wave-kicker', `WAVE ${String(b.wave).padStart(2, '0')} // SPECIAL EVENT`);
+        setText('zs-special-wave-title', b.title);
+        setText('zs-special-wave-subtitle', b.subtitle);
+        swBannerEl.classList.remove('hidden');
+        const fadeOutAlpha = b.timer < 0.55 ? Math.max(0, b.timer / 0.55) : 1;
+        swBannerEl.style.opacity = String(fadeOutAlpha);
+        swBannerEl.classList.add('visible');
+      } else {
+        swBannerEl.classList.remove('visible');
+        swBannerEl.classList.add('hidden');
+        swBannerEl.style.opacity = '';
+      }
+    }
     // 1. Main bottom HUD (GOLD, ZOMBIES, SQUAD, Deploy Cards) + Top-left Minimap Stats (KILLS, SOLDIERS LOST)
     setText('zs-wave', `${String(snap.wave).padStart(2, '0')}/${snap.maxWaves}`);
     setText('zs-zombies-rem', String(snap.zombiesRemaining));
@@ -1576,6 +1638,45 @@ export class Game {
       airSupBtnEl.textContent = !snap.airSupportUnlocked
         ? 'LOCKED'
         : (snap.airSupportCooldown > 0 ? `COOLDOWN ${Math.ceil(snap.airSupportCooldown)}S` : (snap.buildTool === 'AIR_SUPPORT' ? 'DRAG ON MAP...' : 'AIR SUPPORT'));
+    }
+
+    const artUpgBlock = document.getElementById('zs-artillery-upgrade-block');
+    const artUpgStatusEl = document.getElementById('zs-artillery-upgrade-status');
+    const artUpgBtnEl = document.getElementById('zs-btn-artillery-upgrade');
+    if (artUpgBlock) artUpgBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
+    if (artUpgStatusEl) {
+      artUpgStatusEl.textContent = snap.artilleryUpgraded
+        ? 'UPGRADED'
+        : (!snap.artilleryUpgradeUnlocked ? 'W5+' : `${snap.artilleryUpgradeCost}G`);
+      artUpgStatusEl.style.color = snap.artilleryUpgraded ? '#a9cc89' : '#f5c842';
+    }
+    if (artUpgBtnEl) {
+      const canBuy = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded && snap.gold >= snap.artilleryUpgradeCost;
+      artUpgBtnEl.disabled = !canBuy;
+      artUpgBtnEl.className = `engine-btn ${snap.artilleryUpgraded ? 'state-running' : 'state-idle'}`;
+      if (snap.artilleryUpgraded) artUpgBtnEl.textContent = 'UPGRADED';
+      else if (!snap.artilleryUpgradeUnlocked) artUpgBtnEl.textContent = 'LOCKED (W5+)';
+      else if (snap.gold < snap.artilleryUpgradeCost) artUpgBtnEl.textContent = `LOCKED (${snap.artilleryUpgradeCost}G)`;
+      else artUpgBtnEl.textContent = `UPGRADE (${snap.artilleryUpgradeCost}G)`;
+    }
+
+    const katBlock = document.getElementById('zs-katyusha-block');
+    const katStatusEl = document.getElementById('zs-katyusha-status');
+    const katBtnEl = document.getElementById('zs-btn-katyusha');
+    const katOnCd = snap.katyushaUnlocked && snap.katyushaCooldown > 0;
+    if (katBlock) katBlock.classList.toggle('is-cooldown', katOnCd);
+    if (katStatusEl) {
+      katStatusEl.textContent = !snap.katyushaUnlocked
+        ? 'W5+'
+        : (katOnCd ? `${Math.ceil(snap.katyushaCooldown)}S` : 'READY');
+    }
+    if (katBtnEl) {
+      const katReady = snap.katyushaUnlocked && snap.katyushaCooldown <= 0;
+      katBtnEl.disabled = !katReady;
+      katBtnEl.className = `engine-btn ${snap.buildTool === 'KATYUSHA' ? 'state-running' : 'state-idle'}`;
+      katBtnEl.textContent = !snap.katyushaUnlocked
+        ? 'LOCKED (W5+)'
+        : (katOnCd ? `COOLDOWN ${Math.ceil(snap.katyushaCooldown)}S` : (snap.buildTool === 'KATYUSHA' ? 'DRAG ON MAP...' : 'KATYUSHA'));
     }
 
     const regCapReached = snap.regularAlive >= snap.regularMax;

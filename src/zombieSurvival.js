@@ -8,8 +8,8 @@
  * - Progressive Christmas weather (overcast -> heavy snow -> blizzard)
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=63';
-import { RIFLE_WEAPONS } from './combat/projectileData.js?v=63';
+import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=64';
+import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 
 export const ZS_PX_PER_METER = 14;
 export const BASE_RADIUS_M = 30;
@@ -41,6 +41,16 @@ export const SOLDIER_MAX_GRENADES = 3;
 export const GRENADE_CRATE_REFILL_AMOUNT = 2;
 export const ELITE_ARMORED_SPAWN_CHANCE = 0.05;
 export const ELITE_ARMORED_POOL_MAX = 30; // Rifle = 2 dmg/hit (15 hits), PPSh-41 = 1 dmg/hit (30 hits), Sniper = 6 dmg/hit (5 hits)
+export const ENHANCED_HEAVY_POOL_MAX = 90; // 3x Elite Armored: Rifle = 45 hits, PPSh-41 = 90 hits, Sniper = 15 hits
+export const EXPLOSIVE_WIRE_DESTROY_RADIUS_PX = 5 * ZS_PX_PER_METER; // 70px (5m)
+export const EXPLOSIVE_SOLDIER_CONTACT_PX = 28;
+export const WAVE10_SUBWAVES = [
+  { subwave: 1, count: 500, type: 'REGULAR', label: 'SUBWAVE 1/5: 500 NORMAL ZOMBIES' },
+  { subwave: 2, count: 100, type: 'EXPLOSIVE', label: 'SUBWAVE 2/5: 100 EXPLOSIVE ZOMBIES' },
+  { subwave: 3, count: 200, type: 'ELITE', label: 'SUBWAVE 3/5: 200 FULL ARMORED ZOMBIES' },
+  { subwave: 4, count: 200, type: 'HELMET', label: 'SUBWAVE 4/5: 200 HELMETED ZOMBIES' },
+  { subwave: 5, count: 1000, type: 'FINAL_MIXED', label: 'SUBWAVE 5/5: 1,000 FINAL MIXED HORDE' },
+];
 export const SNIPER_PROMOTION_CHANCE = 0.35;
 export const DP27_PROMOTION_CHANCE = 0.35;
 export const ZOMBIE_DISCOVERY_DURATION = 20.0;
@@ -55,6 +65,13 @@ export const AIR_SUPPORT_TWIN_OFFSET_M = 5;
 export const AIR_SUPPORT_TWIN_OFFSET_PX = AIR_SUPPORT_TWIN_OFFSET_M * ZS_PX_PER_METER; // 70px (±35px)
 export const AIR_SUPPORT_TOTAL_ROUNDS = 50;
 export const AIR_SUPPORT_MIN_DRAG_PX = 22;
+export const ARTILLERY_UPGRADE_COST = 1000;
+export const ARTILLERY_UPGRADE_UNLOCK_WAVE = 5;
+export const KATYUSHA_UNLOCK_WAVE = 5;
+export const KATYUSHA_COOLDOWN_SEC = 15.0;
+export const KATYUSHA_TOTAL_ROCKETS = 20;
+export const KATYUSHA_MIN_DRAG_PX = 22;
+export const KATYUSHA_ROCKET_POOL_SIZE = 40;
 export const LOGISTICS_STATE = {
   COMBAT: 'Combat',
   MOVING_TO_SUPPLY: 'MovingToSupply',
@@ -116,6 +133,47 @@ export function getZombieVariantCatalog() {
         'Headshot: 1% (knocks helmet) → 5% | Wound: 5%',
         'Movement speed: 50% of normal zombie',
         `Reward: ${ZS_COSTS.ZOMBIE_ELITE_KILL} Gold`,
+      ],
+    },
+    ENHANCED_HELMET: {
+      id: 'ENHANCED_HELMET',
+      name: 'ENHANCED HELMETED ZOMBIE',
+      threat: 'HIGH',
+      accentColor: '#b57aff',
+      iconType: 'helmet',
+      appearance: 'Purple-tinted steel helmet with subtle violet rim glow.',
+      stats: [
+        'Wave 5 Special Horde (100%)',
+        '2x HP of normal helmeted zombie (6 Rifle / 2 PPSh hits)',
+        'Headshot reduced by 50% (2.5%)',
+        'Movement speed: 100% standard',
+      ],
+    },
+    ENHANCED_HEAVY: {
+      id: 'ENHANCED_HEAVY',
+      name: 'ENHANCED HEAVY ARMORED ZOMBIE',
+      threat: 'EXTREME',
+      accentColor: '#c77dff',
+      iconType: 'elite',
+      appearance: 'Larger purple-armored juggernaut with violet aura.',
+      stats: [
+        '3x Elite Armored HP (45 Rifle / 90 PPSh / 15 Sniper hits)',
+        '0% Headshot (immune to all headshots)',
+        'Speed: +20% faster than Elite Armored',
+        `Reward: ${ZS_COSTS.ZOMBIE_ENHANCED_HEAVY_KILL} Gold`,
+      ],
+    },
+    EXPLOSIVE: {
+      id: 'EXPLOSIVE',
+      name: 'EXPLOSIVE ACID ZOMBIE',
+      threat: 'CRITICAL',
+      accentColor: '#66ff44',
+      iconType: 'regular',
+      appearance: 'Smaller fast toxic acid-green runner.',
+      stats: [
+        'Speed: 5x normal zombie',
+        'Detonates on barbed wire or soldier contact',
+        'Destroys barbed wire within 5m & hits up to 2 soldiers',
       ],
     },
   };
@@ -233,6 +291,30 @@ export function getDeployItemInfo(key, wave = 1) {
         ['Controls', 'Press & drag on map: short drag = tight focus, long drag = wide dispersion.'],
       ],
     },
+    ARTILLERY_UPGRADE: {
+      key: 'ARTILLERY_UPGRADE',
+      title: 'ARTILLERY UPGRADE (TRI-BARRAGE)',
+      category: 'FIRE SUPPORT UPGRADE',
+      cost: `${ARTILLERY_UPGRADE_COST} Gold (One-Time)`,
+      accentColor: '#f5c842',
+      rows: [
+        ['Unlock', `Wave 0${ARTILLERY_UPGRADE_UNLOCK_WAVE}+ • Permanent for entire campaign`],
+        ['Effect', 'Expands each Artillery strike to 3 overlapping triangular 10m blast zones.'],
+        ['Rule', 'Overlapping zones do not stack duplicate damage on the same zombie.'],
+      ],
+    },
+    KATYUSHA: {
+      key: 'KATYUSHA',
+      title: 'KATYUSHA ROCKET BARRAGE',
+      category: 'ROCKET ARTILLERY',
+      cost: `${KATYUSHA_COOLDOWN_SEC}s Cooldown`,
+      accentColor: '#ff6e54',
+      rows: [
+        ['Unlock', `Wave 0${KATYUSHA_UNLOCK_WAVE}+ • Independent cooldown`],
+        ['Firepower', `${KATYUSHA_TOTAL_ROCKETS} high-explosive rockets fired from map edge into target corridor.`],
+        ['Controls', 'Press & drag on map to set rocket salvo corridor; Esc / Right-Click to cancel.'],
+      ],
+    },
     GRENADE: {
       key: 'GRENADE',
       title: 'SOLDIER GRENADE SKILL',
@@ -261,12 +343,13 @@ export function getDeployItemInfo(key, wave = 1) {
   return catalog[key] || null;
 }
 
-export const WAVE_ZOMBIE_COUNTS = [10, 40, 70, 100, 130, 160, 190, 220, 320, 620];
+export const WAVE_ZOMBIE_COUNTS = [10, 40, 70, 100, 130, 160, 150, 220, 320, 2000];
 
 export const ZS_COSTS = {
   ZOMBIE_KILL: 2,
   ZOMBIE_HELMET_KILL: 10,
   ZOMBIE_ELITE_KILL: 50,
+  ZOMBIE_ENHANCED_HEAVY_KILL: 100,
   REGULAR_SOLDIER: 4,
   PPSH_SOLDIER: 16,
   FOXHOLE: 5,
@@ -309,6 +392,12 @@ export class EconomyManager {
   earnKill(zombie) {
     if (!zombie || zombie.goldAwarded) return false;
     zombie.goldAwarded = true;
+    if (zombie.isEnhancedHeavy) {
+      const reward = ZS_COSTS.ZOMBIE_ENHANCED_HEAVY_KILL;
+      this.gold += reward;
+      this.totalEarned += reward;
+      return reward;
+    }
     const baseReward = zombie.isEliteArmored
       ? ZS_COSTS.ZOMBIE_ELITE_KILL
       : (zombie.hasHelmet ? ZS_COSTS.ZOMBIE_HELMET_KILL : ZS_COSTS.ZOMBIE_KILL);
@@ -319,7 +408,7 @@ export class EconomyManager {
   }
 }
 
-const ZOMBIE_POOL_SIZE = 620;
+const ZOMBIE_POOL_SIZE = 1050;
 const ZOMBIE_GRID_CELL = 64;
 
 export class ZombiePool {
@@ -357,6 +446,10 @@ export class ZombiePool {
         wireSlowTimer: 0,
         hasHelmet: false,
         isEliteArmored: false,
+        isEnhancedHelmet: false,
+        isEnhancedHeavy: false,
+        isExplosive: false,
+        _exploded: false,
         hasBodyArmor: false,
         helmetKnockedOff: false,
         armorPool: 0,
@@ -410,16 +503,16 @@ export class ZombiePool {
       z.hp = 0;
       particles?.spawnBloodSplatter?.(hx, hy, angle, 5);
     } else if (isGunshot && z.isEliteArmored) {
-      // ELITE ARMORED ZOMBIE:
-      // - Independent headshot check: Sniper (rifle only) uses 10%; Pistol/Standard uses 1% with helmet -> 5% without helmet
-      // - Independent heavy wound check: 5% (30% slow, non-stacking)
-      // - Bullet durability: 5 Sniper hits (6/30) | 15 Rifle hits (2/30) | 30 PPSh-41 or Pistol hits (1/30)
+      // ELITE ARMORED ZOMBIE / ENHANCED HEAVY ARMORED ZOMBIE:
+      // - Enhanced Heavy: 0% headshot (immune to all headshots), 90 armorPool (45 Rifle / 90 PPSh / 15 Sniper hits)
+      // - Standard Elite: Sniper 10% | Pistol/Standard 1% helmet -> 5% no helmet, 30 armorPool
       const hsRoll = meta?.headshotRoll !== undefined ? meta.headshotRoll : Math.random();
       const woundRoll = meta?.woundRoll !== undefined ? meta.woundRoll : Math.random();
-      const hsChance = isSniper ? 0.10 : (z.hasHelmet ? 0.01 : 0.05);
+      const hsChance = z.isEnhancedHeavy ? 0 : (isSniper ? 0.10 : (z.hasHelmet ? 0.01 : 0.05));
+      const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
 
       let outcome = 'NORMAL';
-      if (hsRoll < hsChance) {
+      if (hsChance > 0 && hsRoll < hsChance) {
         if (z.hasHelmet) {
           z.hasHelmet = false;
           z.helmetKnockedOff = true;
@@ -445,30 +538,41 @@ export class ZombiePool {
       if (z.hp > 0) {
         const bulletCost = (isPpsh || isPistol) ? 1 : (isSniper ? 6 : 2);
         z.armorPool = Math.max(0, z.armorPool - bulletCost);
-        z.hp = z.armorPool <= 0 ? 0 : Math.min(z.hp, Math.ceil((z.armorPool / ELITE_ARMORED_POOL_MAX) * z.maxHp));
+        z.hp = z.armorPool <= 0 ? 0 : Math.min(z.hp, Math.ceil((z.armorPool / armorMax) * z.maxHp));
         particles?.spawnSpark?.(hx, hy, angle, 2);
       }
       z.lastHitOutcome = outcome;
     } else if (isGunshot && isPistol) {
-      // Backup Pistol: 10 hits for regular zombie, 15 hits for steel-helmet zombie (never 2x Sniper damage)
+      // Backup Pistol: 10 hits regular, 15 hits steel-helmet, 30 hits enhanced helmeted (2x normal helmeted)
       z.lastHitOutcome = 'PISTOL_HIT';
       z.pistolHits += 1;
       particles?.spawnBloodSplatter?.(hx, hy, angle, 2);
-      const reqHits = z.hasHelmet ? 15 : 10;
+      const reqHits = z.isEnhancedHelmet ? 30 : (z.hasHelmet ? 15 : 10);
       if (z.pistolHits >= reqHits) {
         z.hp = 0;
       }
     } else if (isGunshot && isPpsh) {
-      // PPSh-41 balancing in Christmas Zombie Survival: 1 bullet kills regular zombie (helmet or no helmet)
-      z.lastHitOutcome = 'PPSH_KILL';
-      z.hp = 0;
-      particles?.spawnBloodSplatter?.(hx, hy, angle, 4);
+      if (z.isEnhancedHelmet) {
+        // Enhanced Helmeted Zombie has 2x HP of normal helmeted zombie (2 PPSh-41 hits)
+        z.lastHitOutcome = 'NORMAL';
+        z.normalHits += 1;
+        particles?.spawnBloodSplatter?.(hx, hy, angle, 2);
+        if (z.normalHits >= 2) {
+          z.hp = 0;
+        }
+      } else {
+        // PPSh-41 balancing in Christmas Zombie Survival: 1 bullet kills regular/helmeted/explosive zombie
+        z.lastHitOutcome = 'PPSH_KILL';
+        z.hp = 0;
+        particles?.spawnBloodSplatter?.(hx, hy, angle, 4);
+      }
     } else if (isGunshot) {
       // Exact mutually exclusive hit variation:
-      // Sniper Rifleman: 10% Critical Headshot (independent) + 2x damage on normal hits
-      // Standard Rifleman: 10% Crit (no helmet) / 5% Crit (steel helmet) | 20% Heavy Wound | 70%/75% Normal Hit
+      // Enhanced Helmeted Zombie: 50% lower headshot rate (2.5% normal / 5% sniper) & 2x hit threshold (6 Rifle / 3 Sniper)
       const r = meta?.roll !== undefined ? meta.roll : Math.random();
-      const critThreshold = isSniper ? 0.10 : (z.hasHelmet ? 0.05 : 0.10);
+      const critThreshold = z.isEnhancedHelmet
+        ? (isSniper ? 0.05 : 0.025)
+        : (isSniper ? 0.10 : (z.hasHelmet ? 0.05 : 0.10));
       const heavyThreshold = critThreshold + 0.20;
       if (r < critThreshold) {
         // Critical Hit (Headshot): instant kill
@@ -485,11 +589,12 @@ export class ZombiePool {
         }
         particles?.spawnBloodSplatter?.(hx, hy, angle, 3);
       } else {
-        // Normal Hit: Sniper deals 2x hits worth of damage (2 hits kill vs 3 for regular)
+        // Normal Hit: Sniper deals 2x hits worth of damage; Enhanced Helmeted requires 6 normal hits (vs 3)
         z.lastHitOutcome = 'NORMAL';
         z.normalHits += isSniper ? 2 : 1;
         particles?.spawnBloodSplatter?.(hx, hy, angle, 2);
-        if (z.normalHits >= 3) {
+        const reqNormalHits = z.isEnhancedHelmet ? 6 : 3;
+        if (z.normalHits >= reqNormalHits) {
           z.hp = 0;
         }
       }
@@ -497,7 +602,8 @@ export class ZombiePool {
       // HE / Artillery / Grenade area damage
       z.hp -= dmg;
       if (z.isEliteArmored && z.maxHp > 0) {
-        z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * ELITE_ARMORED_POOL_MAX));
+        const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
+        z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * armorMax));
       }
       if (particles) {
         particles.spawnBloodSplatter?.(hx, hy, angle, z.hp <= 0 ? 5 : 2);
@@ -537,6 +643,10 @@ export class ZombiePool {
       z.wireSlowTimer = 0;
       z.hasHelmet = false;
       z.isEliteArmored = false;
+      z.isEnhancedHelmet = false;
+      z.isEnhancedHeavy = false;
+      z.isExplosive = false;
+      z._exploded = false;
       z.hasBodyArmor = false;
       z.helmetKnockedOff = false;
       z.armorPool = 0;
@@ -564,17 +674,71 @@ export class ZombiePool {
         z.pistolHits = 0;
         z.heavyWounded = false;
         z.wireSlowTimer = 0;
+        z._exploded = false;
+        let forcedType = options?.forcedType || null;
+        if (!forcedType) {
+          if (wave === 5) forcedType = 'ENHANCED_HELMET';
+          else if (wave === 7) forcedType = 'ENHANCED_HEAVY';
+        }
         const eliteRoll = options?.eliteRoll !== undefined ? options.eliteRoll : Math.random();
-        z.isEliteArmored = wave >= 3 && eliteRoll < ELITE_ARMORED_SPAWN_CHANCE;
-        if (z.isEliteArmored) {
+        const isDefaultElite = !forcedType && wave >= 3 && eliteRoll < ELITE_ARMORED_SPAWN_CHANCE;
+
+        if (forcedType === 'ENHANCED_HEAVY') {
+          z.isEliteArmored = true;
+          z.isEnhancedHeavy = true;
+          z.isEnhancedHelmet = false;
+          z.isExplosive = false;
+          z.hasHelmet = true;
+          z.hasBodyArmor = true;
+          z.helmetKnockedOff = false;
+          z.armorPool = ENHANCED_HEAVY_POOL_MAX;
+          z.hitboxRadius = 16.5;
+          z.displayName = 'ENHANCED HEAVY ARMORED ZOMBIE';
+        } else if (forcedType === 'ELITE' || isDefaultElite) {
+          z.isEliteArmored = true;
+          z.isEnhancedHeavy = false;
+          z.isEnhancedHelmet = false;
+          z.isExplosive = false;
           z.hasHelmet = true;
           z.hasBodyArmor = true;
           z.helmetKnockedOff = false;
           z.armorPool = ELITE_ARMORED_POOL_MAX;
           z.hitboxRadius = 13.5;
           z.displayName = 'ELITE ARMORED ZOMBIE';
+        } else if (forcedType === 'ENHANCED_HELMET') {
+          z.isEliteArmored = false;
+          z.isEnhancedHeavy = false;
+          z.isEnhancedHelmet = true;
+          z.isExplosive = false;
+          z.hasHelmet = true;
+          z.hasBodyArmor = false;
+          z.helmetKnockedOff = false;
+          z.armorPool = 0;
+          z.hitboxRadius = 11.5;
+          z.displayName = 'ENHANCED HELMETED ZOMBIE';
+        } else if (forcedType === 'EXPLOSIVE') {
+          z.isEliteArmored = false;
+          z.isEnhancedHeavy = false;
+          z.isEnhancedHelmet = false;
+          z.isExplosive = true;
+          z.hasHelmet = false;
+          z.hasBodyArmor = false;
+          z.helmetKnockedOff = false;
+          z.armorPool = 0;
+          z.hitboxRadius = 8.5;
+          z.displayName = 'EXPLOSIVE ACID ZOMBIE';
         } else {
-          z.hasHelmet = (options?.helmetRoll !== undefined ? options.helmetRoll : Math.random()) < 0.30;
+          z.isEliteArmored = false;
+          z.isEnhancedHeavy = false;
+          z.isEnhancedHelmet = false;
+          z.isExplosive = false;
+          if (forcedType === 'HELMET') {
+            z.hasHelmet = true;
+          } else if (forcedType === 'REGULAR') {
+            z.hasHelmet = false;
+          } else {
+            z.hasHelmet = (options?.helmetRoll !== undefined ? options.helmetRoll : Math.random()) < 0.30;
+          }
           z.hasBodyArmor = false;
           z.helmetKnockedOff = false;
           z.armorPool = 0;
@@ -591,14 +755,30 @@ export class ZombiePool {
         z.vy = 0;
         z.angle = angle;
         const hpScale = 1 + (wave - 1) * 0.08;
-        z.maxHp = z.isEliteArmored
-          ? Math.round(135 * hpScale)
-          : Math.round((z.variant === 2 ? 62 : 40) * hpScale);
+        if (z.isEnhancedHeavy) {
+          z.maxHp = Math.round(135 * hpScale) * 3;
+        } else if (z.isEliteArmored) {
+          z.maxHp = Math.round(135 * hpScale);
+        } else if (z.isEnhancedHelmet) {
+          z.maxHp = Math.round((z.variant === 2 ? 62 : 40) * hpScale) * 2;
+        } else if (z.isExplosive) {
+          z.maxHp = Math.round(30 * hpScale);
+        } else {
+          z.maxHp = Math.round((z.variant === 2 ? 62 : 40) * hpScale);
+        }
         z.hp = z.maxHp;
         z.spawnWave = wave;
         const baseSpeed = (z.variant === 1 ? 52 : (z.variant === 2 ? 36 : 44)) + Math.min(12, (wave - 1) * 1.1);
         const waveSpeedMult = wave >= 5 ? 1.30 : 1.0;
-        z.speed = (z.isEliteArmored ? baseSpeed * 0.50 : baseSpeed) * waveSpeedMult;
+        if (z.isEnhancedHeavy) {
+          z.speed = (baseSpeed * 0.50) * 1.20 * waveSpeedMult;
+        } else if (z.isEliteArmored) {
+          z.speed = (baseSpeed * 0.50) * waveSpeedMult;
+        } else if (z.isExplosive) {
+          z.speed = baseSpeed * 5.0 * waveSpeedMult;
+        } else {
+          z.speed = baseSpeed * waveSpeedMult;
+        }
         z.attackDamage = 13 + Math.floor((wave - 1) * 0.8);
         z.attackCooldown = 0;
         z.animPhase = Math.random() * Math.PI * 2;
@@ -663,12 +843,12 @@ export class ZombiePool {
     return out;
   }
 
-  update(dt, { defenders = [], watchtowers = [], barbedWires = [], centerX = 1800, centerY = 1800, particles = null } = {}) {
+  update(dt, { defenders = [], watchtowers = [], barbedWires = [], centerX = 1800, centerY = 1800, particles = null, onExplosiveDetonate = null } = {}) {
     this._rebuildGrid();
     const list = this.activeZombies;
     if (list.length === 0) return;
 
-    for (let i = 0; i < list.length; i++) {
+    for (let i = list.length - 1; i >= 0; i--) {
       const z = list[i];
       if (!z.alive) continue;
 
@@ -712,6 +892,13 @@ export class ZombiePool {
       const dy = ty - z.y;
       const dist = Math.hypot(dx, dy);
       const isTowerTarget = Boolean(z._target && z._target._isWatchtower);
+
+      // Explosive Acid Zombie: detonate once on soldier contact (<= 28px)
+      if (z.isExplosive && !z._exploded && z._target && !isTowerTarget && dist <= EXPLOSIVE_SOLDIER_CONTACT_PX) {
+        onExplosiveDetonate?.(z, { reason: 'SOLDIER', target: z._target });
+        continue;
+      }
+
       const engageDist = isTowerTarget ? (z._target.radius || 24) + 14 : 24;
       const disengageDist = isTowerTarget ? (z._target.radius || 24) + 20 : 30;
 
@@ -745,9 +932,11 @@ export class ZombiePool {
       }
 
       // Check contact with indestructible barbed wire -> 70% slow (0.30x speed) for 5.0s, refreshed on re-contact, non-stacking
+      // Explosive Zombie: detonates on barbed wire contact and destroys wires within 5m
+      let detonatedOnWire = false;
       for (let w = 0; w < barbedWires.length; w++) {
         const bw = barbedWires[w];
-        if (!bw) continue;
+        if (!bw || bw.destroyed) continue;
         const cos = Math.cos(bw.angle);
         const sin = Math.sin(bw.angle);
         const rx = z.x - bw.x;
@@ -755,10 +944,16 @@ export class ZombiePool {
         const along = rx * cos + ry * sin;
         const perp = Math.abs(-rx * sin + ry * cos);
         if (Math.abs(along) <= bw.lengthPx * 0.5 + 10 && perp <= 16) {
-          z.wireSlowTimer = 5.0;
+          if (z.isExplosive && !z._exploded) {
+            onExplosiveDetonate?.(z, { reason: 'WIRE', wire: bw });
+            detonatedOnWire = true;
+          } else {
+            z.wireSlowTimer = 5.0;
+          }
           break;
         }
       }
+      if (detonatedOnWire) continue;
 
       // Light local separation within same spatial grid cell (capped at 3 neighbors for O(N) performance)
       let sepX = 0;
@@ -797,9 +992,11 @@ export class ZombiePool {
         z.x += ux * step;
         z.y += uy * step;
         z.angle = Math.atan2(dy, dx);
-        const animRate = z.isEliteArmored
-          ? 3.8 * effectiveMult
-          : (effectiveMult > 0.5 ? 7.5 * effectiveMult : 2.6);
+        const animRate = z.isEnhancedHeavy
+          ? 3.8 * 0.85 * effectiveMult
+          : (z.isEliteArmored
+              ? 3.8 * effectiveMult
+              : (z.isExplosive ? 11.5 * effectiveMult : (effectiveMult > 0.5 ? 7.5 * effectiveMult : 2.6)));
         z.animPhase += dt * animRate;
       }
     }
@@ -838,7 +1035,18 @@ export class ZombiePool {
       ctx.rotate(z.angle);
 
       if (useLowLod) {
-        if (z.isEliteArmored) {
+        if (z.isEnhancedHeavy) {
+          ctx.scale(1.38, 1.38);
+          ctx.fillStyle = '#3b2854';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(-6.5, -10, 13, 20);
+          ctx.strokeRect(-6.5, -10, 13, 20);
+          ctx.fillStyle = '#2d1c42';
+          ctx.beginPath();
+          ctx.arc(2.2, 0, 6.0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (z.isEliteArmored) {
           // Distinct medium-distance armored silhouette (dark steel body armor + gold-rim badge)
           ctx.fillStyle = '#363d44';
           ctx.strokeStyle = '#d4a64a';
@@ -849,17 +1057,43 @@ export class ZombiePool {
           ctx.beginPath();
           ctx.arc(2.2, 0, z.hasHelmet ? 6.0 : 5.0, 0, Math.PI * 2);
           ctx.fill();
-        } else {
-          // Fast 2-primitive LOD for huge hordes (620 zombies): Feldgrau tunic + Stahlhelm/bare head
-          ctx.fillStyle = z.variant === 2 ? '#475044' : '#535e50';
+        } else if (z.isExplosive) {
+          ctx.scale(0.74, 0.74);
+          ctx.fillStyle = '#35a822';
+          ctx.strokeStyle = '#8cff66';
+          ctx.lineWidth = 1.2;
           ctx.fillRect(-5, -8, 10, 16);
-          ctx.fillStyle = z.hasHelmet ? '#2c312c' : '#7b8a6c';
+          ctx.strokeRect(-5, -8, 10, 16);
+          ctx.fillStyle = '#68f244';
+          ctx.beginPath();
+          ctx.arc(2, 0, 4.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Fast 2-primitive LOD for huge hordes: Feldgrau tunic + Stahlhelm/bare head
+          ctx.fillStyle = z.isEnhancedHelmet ? '#4b465e' : (z.variant === 2 ? '#475044' : '#535e50');
+          ctx.fillRect(-5, -8, 10, 16);
+          ctx.fillStyle = z.isEnhancedHelmet ? '#4a2e6b' : (z.hasHelmet ? '#2c312c' : '#7b8a6c');
           ctx.beginPath();
           ctx.arc(2, 0, z.hasHelmet ? 5.3 : 4.6, 0, Math.PI * 2);
           ctx.fill();
+          if (z.isEnhancedHelmet) {
+            ctx.strokeStyle = '#b57aff';
+            ctx.lineWidth = 1.0;
+            ctx.stroke();
+          }
         }
       } else if (z.isEliteArmored) {
-        // ELITE ARMORED ZOMBIE: bulky worn WWII steel body armor + armored pauldrons + heavy Stahlhelm
+        // ELITE ARMORED / ENHANCED HEAVY ARMORED ZOMBIE
+        const isHeavy = z.isEnhancedHeavy;
+        if (isHeavy) {
+          ctx.scale(1.38, 1.38);
+          // Subtle lightweight purple aura ring
+          ctx.strokeStyle = 'rgba(178, 102, 255, 0.34)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14.2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         const limp = Math.sin(z.animPhase) * 1.9;
         const reach = z.combatState === 'ATTACKING' ? 2.6 : 0;
 
@@ -869,7 +1103,7 @@ export class ZombiePool {
         ctx.fill();
 
         // Heavy armored arms
-        ctx.strokeStyle = '#434b52';
+        ctx.strokeStyle = isHeavy ? '#4b3466' : '#434b52';
         ctx.lineWidth = 4.0;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -880,48 +1114,47 @@ export class ZombiePool {
         ctx.stroke();
 
         // Gloved / pale hands
-        ctx.fillStyle = '#737f66';
+        ctx.fillStyle = isHeavy ? '#867899' : '#737f66';
         ctx.beginPath();
         ctx.arc(12.8 + reach, -5.8 + limp * 0.4, 2.0, 0, Math.PI * 2);
         ctx.arc(12.8 + reach, 5.8 - limp * 0.35, 2.0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Reinforced steel chestplate / body armor vest over tattered Feldgrau coat
-        ctx.fillStyle = '#384047';
-        ctx.strokeStyle = '#171b1f';
+        // Reinforced steel chestplate / body armor vest
+        ctx.fillStyle = isHeavy ? '#3b2854' : '#384047';
+        ctx.strokeStyle = isHeavy ? '#1c1129' : '#171b1f';
         ctx.lineWidth = 1.4;
         ctx.fillRect(-6.8, -10.2, 13.6, 20.4);
         ctx.strokeRect(-6.8, -10.2, 13.6, 20.4);
 
-        // Armor plate segments & worn metallic highlight + subtle grime
-        ctx.fillStyle = '#4a545d';
+        // Armor plate segments
+        ctx.fillStyle = isHeavy ? '#523675' : '#4a545d';
         ctx.fillRect(-5.0, -7.8, 10.0, 15.6);
-        ctx.strokeStyle = '#242a30';
+        ctx.strokeStyle = isHeavy ? '#2b1b40' : '#242a30';
         ctx.lineWidth = 1.0;
         ctx.strokeRect(-5.0, -7.8, 10.0, 15.6);
         // Shoulder pauldrons
-        ctx.fillStyle = '#2d343b';
+        ctx.fillStyle = isHeavy ? '#2e1d45' : '#2d343b';
         ctx.fillRect(-4.5, -11.2, 8.5, 3.2);
         ctx.fillRect(-4.5, 8.0, 8.5, 3.2);
-        // Subtle brass/gold elite trim line on armor collar
-        ctx.strokeStyle = 'rgba(218, 174, 78, 0.72)';
+        // Collar trim line
+        ctx.strokeStyle = isHeavy ? 'rgba(192, 132, 252, 0.85)' : 'rgba(218, 174, 78, 0.72)';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(4.2, -7.5);
         ctx.lineTo(4.2, 7.5);
         ctx.stroke();
 
-        // Head: heavy steel helmet (until knocked off by 1% headshot) vs exposed zombie head
+        // Head: heavy steel helmet vs exposed zombie head
         if (z.hasHelmet) {
-          ctx.fillStyle = '#23282d';
-          ctx.strokeStyle = '#101316';
+          ctx.fillStyle = isHeavy ? '#311f47' : '#23282d';
+          ctx.strokeStyle = isHeavy ? '#b975ff' : '#101316';
           ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.ellipse(2.0, 0, 6.4, 5.8, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          // Worn steel helmet sheen & rim
-          ctx.strokeStyle = 'rgba(195, 208, 218, 0.55)';
+          ctx.strokeStyle = isHeavy ? 'rgba(216, 175, 255, 0.65)' : 'rgba(195, 208, 218, 0.55)';
           ctx.lineWidth = 1.0;
           ctx.beginPath();
           ctx.moveTo(0.2, -3.0);
@@ -936,10 +1169,54 @@ export class ZombiePool {
           ctx.fill();
           ctx.stroke();
         }
+      } else if (z.isExplosive) {
+        // EXPLOSIVE ACID ZOMBIE: smaller fast glowing toxic acid-green runner
+        ctx.scale(0.74, 0.74);
+        const limp = Math.sin(z.animPhase) * 2.6;
+        ctx.strokeStyle = 'rgba(102, 255, 68, 0.42)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.2, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#38a621';
+        ctx.lineWidth = 3.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(1, -6.2);
+        ctx.lineTo(11.5, -4.5 + limp * 0.45);
+        ctx.moveTo(1, 6.2);
+        ctx.lineTo(11.5, 4.5 - limp * 0.45);
+        ctx.stroke();
+
+        ctx.fillStyle = '#7aff59';
+        ctx.beginPath();
+        ctx.arc(12, -4.5 + limp * 0.45, 1.8, 0, Math.PI * 2);
+        ctx.arc(12, 4.5 - limp * 0.45, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#2e871b';
+        ctx.strokeStyle = '#8cff66';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-5.2, -8, 10.4, 16);
+        ctx.strokeRect(-5.2, -8, 10.4, 16);
+
+        ctx.fillStyle = '#64f244';
+        ctx.beginPath();
+        ctx.arc(2, 0, 4.8, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         // Limping asymmetric gait (distinct from German rifleman march)
         const limp = Math.sin(z.animPhase) * 2.4 + Math.sin(z.animPhase * 2) * 0.7;
         const reach = z.combatState === 'ATTACKING' ? 2.5 : 0;
+
+        if (z.isEnhancedHelmet) {
+          ctx.strokeStyle = 'rgba(176, 92, 245, 0.42)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, 11.4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
         ctx.beginPath();
@@ -947,7 +1224,7 @@ export class ZombiePool {
         ctx.fill();
 
         // Outstretched unarmed grasping arms (no rifle or weapon)
-        ctx.strokeStyle = '#535e50'; // Feldgrau sleeves
+        ctx.strokeStyle = z.isEnhancedHelmet ? '#564d68' : '#535e50';
         ctx.lineWidth = 3.2;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -965,8 +1242,8 @@ export class ZombiePool {
         ctx.fill();
 
         // Tattered, dirty German WWII Feldgrau tunic + leather belt/Y-strap
-        ctx.fillStyle = z.variant === 2 ? '#444d42' : '#556051';
-        ctx.strokeStyle = '#20241e';
+        ctx.fillStyle = z.isEnhancedHelmet ? '#4c445c' : (z.variant === 2 ? '#444d42' : '#556051');
+        ctx.strokeStyle = z.isEnhancedHelmet ? '#7f4db8' : '#20241e';
         ctx.lineWidth = 1.1;
         ctx.fillRect(-5.2, -8, 10.4, 16);
         ctx.strokeRect(-5.2, -8, 10.4, 16);
@@ -977,17 +1254,17 @@ export class ZombiePool {
         ctx.fillStyle = 'rgba(82, 24, 20, 0.55)';
         ctx.fillRect(-2.5, 2.2, 4.5, 3.6);
 
-        // Head: 30% dark scratched WWII German Stahlhelm vs 70% bare zombie head
+        // Head: Steel Helmet vs bare zombie head
         if (z.hasHelmet) {
-          ctx.fillStyle = '#2c312b';
-          ctx.strokeStyle = '#141714';
+          ctx.fillStyle = z.isEnhancedHelmet ? '#422a5c' : '#2c312b';
+          ctx.strokeStyle = z.isEnhancedHelmet ? '#b57aff' : '#141714';
           ctx.lineWidth = 1.1;
           ctx.beginPath();
           ctx.ellipse(1.6, 0, 5.5, 5.1, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           // Metallic wear/scratch highlight on helmet dome
-          ctx.strokeStyle = 'rgba(175, 182, 174, 0.45)';
+          ctx.strokeStyle = z.isEnhancedHelmet ? 'rgba(205, 155, 255, 0.65)' : 'rgba(175, 182, 174, 0.45)';
           ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.moveTo(0.2, -2.2);
@@ -1019,30 +1296,34 @@ export class ZombiePool {
         ctx.fillRect(z.x - 5, z.y - 14, 10, 2.5);
       }
 
-      // Subtle armor integrity bar above Elite Armored Zombie for medium-distance identification
+      // Subtle armor integrity bar above Elite Armored / Enhanced Heavy Armored Zombie
       if (z.isEliteArmored) {
-        const pct = Math.max(0, Math.min(1, z.armorPool / ELITE_ARMORED_POOL_MAX));
+        const maxPool = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
+        const pct = Math.max(0, Math.min(1, z.armorPool / maxPool));
+        const yOff = z.isEnhancedHeavy ? -24 : -19;
         ctx.fillStyle = 'rgba(14, 18, 22, 0.78)';
-        ctx.fillRect(z.x - 9, z.y - 19, 18, 3.2);
-        ctx.fillStyle = z.hasHelmet ? '#e0b34c' : '#e0604c';
-        ctx.fillRect(z.x - 8.5, z.y - 18.5, 17 * pct, 2.2);
+        ctx.fillRect(z.x - 9, z.y + yOff, 18, 3.2);
+        ctx.fillStyle = z.isEnhancedHeavy ? '#b975ff' : (z.hasHelmet ? '#e0b34c' : '#e0604c');
+        ctx.fillRect(z.x - 8.5, z.y + yOff + 0.5, 17 * pct, 2.2);
       }
     }
 
-    // Hover/inspect label for Elite Armored Zombie
+    // Hover/inspect label for Elite Armored / Enhanced Heavy Armored Zombie
     if (hoveredElite) {
-      const label = hoveredElite.hasHelmet ? 'ELITE ARMORED ZOMBIE [HELMET]' : 'ELITE ARMORED ZOMBIE [NO HELMET]';
+      const label = hoveredElite.isEnhancedHeavy
+        ? 'ENHANCED HEAVY ARMORED ZOMBIE'
+        : (hoveredElite.hasHelmet ? 'ELITE ARMORED ZOMBIE [HELMET]' : 'ELITE ARMORED ZOMBIE [NO HELMET]');
       ctx.save();
       ctx.font = '700 10px monospace';
       const w = ctx.measureText(label).width + 10;
       const bx = hoveredElite.x - w * 0.5;
       const by = hoveredElite.y - 36;
       ctx.fillStyle = 'rgba(14, 18, 24, 0.88)';
-      ctx.strokeStyle = 'rgba(224, 179, 76, 0.9)';
+      ctx.strokeStyle = hoveredElite.isEnhancedHeavy ? 'rgba(185, 117, 255, 0.9)' : 'rgba(224, 179, 76, 0.9)';
       ctx.lineWidth = 1.1;
       ctx.fillRect(bx, by, w, 15);
       ctx.strokeRect(bx, by, w, 15);
-      ctx.fillStyle = '#f5d27a';
+      ctx.fillStyle = hoveredElite.isEnhancedHeavy ? '#e0b8ff' : '#f5d27a';
       ctx.fillText(label, bx + 5, by + 11);
       ctx.restore();
     }
@@ -1067,6 +1348,15 @@ export class ZombieSurvivalManager {
     this.waveTargetZombies = WAVE_ZOMBIE_COUNTS[0];
     this.waveSpawned = 0;
     this._spawnBatchTimer = 0;
+    this.acidPools = [];
+    this.specialWaveBanner = null;
+    this._shownSpecialWaves = new Set();
+    this.wave10Subwave = 0;
+    this.wave10BreakTimer = 0;
+    this.wave10SubwaveTarget = 0;
+    this.wave10SubwaveSpawned = 0;
+    this.wave10Subwave5HeavyRemaining = 0;
+    this.wave10Subwave5MixedRemaining = 0;
 
     this.foxholes = [];
     this.trenches = [];
@@ -1086,6 +1376,8 @@ export class ZombieSurvivalManager {
     this.wireDragStart = null;
     this.airSupportDragStart = null;
     this.airSupportDragEnd = null;
+    this.katyushaDragStart = null;
+    this.katyushaDragEnd = null;
     this.showDeployZone = true;
     this.airdrop = null;
     this.lastDeliveredRounds = 0;
@@ -1098,12 +1390,41 @@ export class ZombieSurvivalManager {
     this.previewAngle = 0;
     this.artilleryCooldown = 0;
     this.artilleryUsesLeft = 0;
+    this.artilleryUpgraded = false;
     this.airSupportCooldown = 0;
+    this.katyushaCooldown = 0;
     this.grenadeCooldown = 0;
     this._pendingBarrages = [];
     this.activeAirSupports = [];
+    this.activeKatyushas = [];
+    this._katyushaRocketPool = Array.from({ length: KATYUSHA_ROCKET_POOL_SIZE }, (_, idx) => ({
+      poolIdx: idx,
+      active: false,
+      projId: 0,
+      delay: 0,
+      launched: false,
+      startX: 0,
+      startY: 0,
+      x: 0,
+      y: 0,
+      targetX: 0,
+      targetY: 0,
+      elapsed: 0,
+      flightDuration: 0.72,
+      angle: 0,
+      blastRadius: 78,
+    }));
     this.activeGrenades = [];
     this.groundMarks = [];
+    this.acidPools = [];
+    this.specialWaveBanner = null;
+    this._shownSpecialWaves = new Set();
+    this.wave10Subwave = 0;
+    this.wave10BreakTimer = 0;
+    this.wave10SubwaveTarget = 0;
+    this.wave10SubwaveSpawned = 0;
+    this.wave10Subwave5HeavyRemaining = 0;
+    this.wave10Subwave5MixedRemaining = 0;
 
     // Christmas Weather Snow Pool (capped at 180 screen-space flakes) + ground wind-blown snow streaks
     this.snowFlakes = Array.from({ length: 180 }, () => ({
@@ -1153,6 +1474,15 @@ export class ZombieSurvivalManager {
     this.waveTargetZombies = WAVE_ZOMBIE_COUNTS[0];
     this.waveSpawned = 0;
     this._spawnBatchTimer = 0;
+    this.acidPools = [];
+    this.specialWaveBanner = null;
+    this._shownSpecialWaves = new Set();
+    this.wave10Subwave = 0;
+    this.wave10BreakTimer = 0;
+    this.wave10SubwaveTarget = 0;
+    this.wave10SubwaveSpawned = 0;
+    this.wave10Subwave5HeavyRemaining = 0;
+    this.wave10Subwave5MixedRemaining = 0;
     this.foxholes = [];
     this.trenches = [];
     this.barbedWires = [];
@@ -1171,10 +1501,29 @@ export class ZombieSurvivalManager {
     this._dp27PromoAnnounced = false;
     this.artilleryCooldown = 0;
     this.artilleryUsesLeft = 0;
+    this.artilleryUpgraded = false;
+    this.airSupportCooldown = 0;
+    this.katyushaCooldown = 0;
+    this.katyushaDragStart = null;
+    this.katyushaDragEnd = null;
     this.grenadeCooldown = 0;
     this._pendingBarrages = [];
+    this.activeAirSupports = [];
+    this.activeKatyushas = [];
+    if (this._katyushaRocketPool) {
+      for (const r of this._katyushaRocketPool) r.active = false;
+    }
     this.activeGrenades = [];
     this.groundMarks = [];
+    this.acidPools = [];
+    this.specialWaveBanner = null;
+    this._shownSpecialWaves = new Set();
+    this.wave10Subwave = 0;
+    this.wave10BreakTimer = 0;
+    this.wave10SubwaveTarget = 0;
+    this.wave10SubwaveSpawned = 0;
+    this.wave10Subwave5HeavyRemaining = 0;
+    this.wave10Subwave5MixedRemaining = 0;
     this.noticeText = 'WAVE 01 READY — PREPARE DEFENSES & START WAVE';
     this.noticeTimer = 4.0;
 
@@ -1814,9 +2163,15 @@ export class ZombieSurvivalManager {
 
   registerZombieDiscovery(zombie) {
     if (!zombie) return false;
-    const variantId = zombie.isEliteArmored
-      ? 'ELITE_ARMORED'
-      : (zombie.hasHelmet ? 'STEEL_HELMET' : 'REGULAR');
+    const variantId = zombie.isEnhancedHeavy
+      ? 'ENHANCED_HEAVY'
+      : (zombie.isEliteArmored
+          ? 'ELITE_ARMORED'
+          : (zombie.isEnhancedHelmet
+              ? 'ENHANCED_HELMET'
+              : (zombie.isExplosive
+                  ? 'EXPLOSIVE'
+                  : (zombie.hasHelmet ? 'STEEL_HELMET' : 'REGULAR'))));
     if (this.discoveredVariants.has(variantId)) return false;
     this.discoveredVariants.add(variantId);
 
@@ -2586,6 +2941,187 @@ export class ZombieSurvivalManager {
     gctx.restore();
   }
 
+  buyArtilleryUpgrade() {
+    if (this.wave < ARTILLERY_UPGRADE_UNLOCK_WAVE) {
+      this._notify(`ARTILLERY UPGRADE UNLOCKS AT WAVE 0${ARTILLERY_UPGRADE_UNLOCK_WAVE}`);
+      return false;
+    }
+    if (this.artilleryUpgraded) {
+      this._notify('ARTILLERY ALREADY UPGRADED');
+      return false;
+    }
+    if (!this.economy.spend(ARTILLERY_UPGRADE_COST)) {
+      this._notify(`NEED ${ARTILLERY_UPGRADE_COST} GOLD TO UPGRADE ARTILLERY`);
+      return false;
+    }
+    this.artilleryUpgraded = true;
+    this._notify('ARTILLERY UPGRADED: 3-ZONE TRIANGULAR BARRAGE!', 4.2);
+    return true;
+  }
+
+  getArtilleryStrikeCircles(x, y) {
+    if (!this.artilleryUpgraded) {
+      return [{ x, y, radius: ARTILLERY_RADIUS_PX, zoneIndex: 0 }];
+    }
+    const offset = ARTILLERY_RADIUS_PX * 0.72;
+    const angles = [-Math.PI / 2, -Math.PI / 2 + (2 * Math.PI) / 3, -Math.PI / 2 + (4 * Math.PI) / 3];
+    return angles.map((ang, zoneIndex) => ({
+      x: x + Math.cos(ang) * offset,
+      y: y + Math.sin(ang) * offset,
+      radius: ARTILLERY_RADIUS_PX,
+      zoneIndex,
+    }));
+  }
+
+  computeKatyushaParams(startX, startY, endX, endY) {
+    const sx = Number(startX) || 0;
+    const sy = Number(startY) || 0;
+    const ex = Number(endX) || 0;
+    const ey = Number(endY) || 0;
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const dragLen = Math.hypot(dx, dy);
+    const angle = dragLen > 1e-4 ? Math.atan2(dy, dx) : 0;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const px = -uy;
+    const py = ux;
+    const corridorLen = Math.max(95, dragLen);
+    const widthPx = Math.max(85, Math.min(190, 85 + dragLen * 0.16));
+    return {
+      valid: dragLen >= KATYUSHA_MIN_DRAG_PX,
+      startX: sx,
+      startY: sy,
+      endX: ex,
+      endY: ey,
+      dragLen,
+      angle,
+      ux,
+      uy,
+      px,
+      py,
+      corridorLen,
+      widthPx,
+    };
+  }
+
+  _acquireKatyushaRocket() {
+    for (let i = 0; i < this._katyushaRocketPool.length; i++) {
+      const r = this._katyushaRocketPool[i];
+      if (!r.active) {
+        r.active = true;
+        return r;
+      }
+    }
+    return null;
+  }
+
+  triggerKatyusha(startX, startY, endX, endY) {
+    if (this.wave < KATYUSHA_UNLOCK_WAVE) {
+      this._notify(`KATYUSHA UNLOCKS AT WAVE 0${KATYUSHA_UNLOCK_WAVE}`);
+      return false;
+    }
+    if (this.katyushaCooldown > 0) {
+      this._notify(`KATYUSHA COOLDOWN: ${this.katyushaCooldown.toFixed(1)}S`);
+      return false;
+    }
+    const params = this.computeKatyushaParams(startX, startY, endX, endY);
+    if (!params.valid) {
+      this._notify('DRAG LONGER TO SET KATYUSHA BARRAGE');
+      return false;
+    }
+
+    this.katyushaCooldown = KATYUSHA_COOLDOWN_SEC;
+    const offMapSpan = Math.max(1650, Math.hypot(CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT) * 0.42);
+    const rockets = [];
+    for (let i = 0; i < KATYUSHA_TOTAL_ROCKETS; i++) {
+      const along = (i / (KATYUSHA_TOTAL_ROCKETS - 1)) * params.corridorLen + (Math.random() - 0.5) * 32;
+      const lat = (Math.random() - 0.5) * params.widthPx;
+      const tx = params.startX + params.ux * along + params.px * lat;
+      const ty = params.startY + params.uy * along + params.py * lat;
+      const sx = tx - params.ux * offMapSpan + params.px * ((Math.random() - 0.5) * 140);
+      const sy = ty - params.uy * offMapSpan + params.py * ((Math.random() - 0.5) * 140);
+      const r = this._acquireKatyushaRocket();
+      if (r) {
+        r.projId = `kat_${this._nextStructId++}_${i}`;
+        r.delay = i * 0.055;
+        r.launched = false;
+        r.startX = sx;
+        r.startY = sy;
+        r.x = sx;
+        r.y = sy;
+        r.targetX = tx;
+        r.targetY = ty;
+        r.elapsed = 0;
+        r.flightDuration = 0.68 + Math.random() * 0.14;
+        r.angle = Math.atan2(ty - sy, tx - sx);
+        r.blastRadius = 78;
+        rockets.push(r);
+      }
+    }
+
+    this.activeKatyushas.push({
+      id: `katyusha_${this._nextStructId++}`,
+      params,
+      rockets,
+      soundTick: 0,
+    });
+    this._notify('KATYUSHA ROCKET BARRAGE INBOUND — 20 ROCKETS!', 3.8);
+    return true;
+  }
+
+  _updateKatyushas(dt, particles, sound, camera) {
+    if (!this.activeKatyushas || this.activeKatyushas.length === 0) return;
+    for (let idx = this.activeKatyushas.length - 1; idx >= 0; idx--) {
+      const salvo = this.activeKatyushas[idx];
+      if (salvo.soundTick > 0) salvo.soundTick = Math.max(0, salvo.soundTick - dt);
+      let anyActive = false;
+      for (let i = 0; i < salvo.rockets.length; i++) {
+        const r = salvo.rockets[i];
+        if (!r.active) continue;
+        anyActive = true;
+        if (!r.launched) {
+          r.delay -= dt;
+          if (r.delay <= 0) {
+            r.launched = true;
+            if (salvo.soundTick <= 0) {
+              salvo.soundTick = 0.18;
+              sound?.playCannon?.();
+            }
+          }
+          continue;
+        }
+        r.elapsed += dt;
+        const t = Math.min(1, r.elapsed / r.flightDuration);
+        r.x = r.startX + (r.targetX - r.startX) * t;
+        r.y = r.startY + (r.targetY - r.startY) * t;
+        if (t >= 1) {
+          r.active = false;
+          // Detonate: high HE damage equivalent to artillery on zombies only, no allied damage, no gore
+          const hits = this.zombies.queryRadius(r.targetX, r.targetY, r.blastRadius);
+          for (const z of hits) {
+            if (!z.alive) continue;
+            const dImpact = Math.hypot(z.x - r.targetX, z.y - r.targetY);
+            if (dImpact > r.blastRadius) continue;
+            const dmg = Math.max(55, 165 * (1 - dImpact / (r.blastRadius * 1.45)));
+            z.takeDamage(dmg, null, z.x, z.y, r.angle, 'he', { projectileId: r.projId });
+          }
+          this._stampGroundMark('ARTILLERY', r.targetX, r.targetY, r.angle);
+          particles?.spawnSoilExplosion?.(r.targetX, r.targetY, 0.9);
+          particles?.spawnSmokeCloud?.(r.targetX, r.targetY, 10, 30, 2.8, 0.55, 185);
+          if (salvo.soundTick <= 0) {
+            salvo.soundTick = 0.14;
+            camera?.addShake?.(3.2);
+            sound?.playExplosion?.();
+          }
+        }
+      }
+      if (!anyActive) {
+        this.activeKatyushas.splice(idx, 1);
+      }
+    }
+  }
+
   triggerArtilleryStrike(x, y, particles, sound, camera) {
     if (this.wave < 3) {
       this._notify('ARTILLERY UNLOCKS AT WAVE 03');
@@ -2598,19 +3134,30 @@ export class ZombieSurvivalManager {
     this.artilleryUsesLeft -= 1;
     this.artilleryCooldown = 10.0;
 
-    // Schedule 5 staggered HE shells inside exact 10m radius: shell 0 hits exact center (x, y)
-    for (let i = 0; i < 5; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const rad = i === 0 ? 0 : Math.sqrt(Math.random()) * (ARTILLERY_RADIUS_PX * 0.65);
-      this._pendingBarrages.push({
-        delay: 0.3 + i * 0.22,
-        x: x + Math.cos(ang) * rad,
-        y: y + Math.sin(ang) * rad,
-        centerX: x,
-        centerY: y,
-      });
+    const circles = this.getArtilleryStrikeCircles(x, y);
+    const barrageHitZones = this.artilleryUpgraded ? new Map() : null;
+    for (let cIdx = 0; cIdx < circles.length; cIdx++) {
+      const c = circles[cIdx];
+      // Schedule 5 staggered HE shells inside exact 10m radius of each strike circle
+      for (let i = 0; i < 5; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = i === 0 ? 0 : Math.sqrt(Math.random()) * (ARTILLERY_RADIUS_PX * 0.65);
+        this._pendingBarrages.push({
+          delay: 0.3 + i * 0.22 + cIdx * 0.08,
+          x: c.x + Math.cos(ang) * rad,
+          y: c.y + Math.sin(ang) * rad,
+          centerX: c.x,
+          centerY: c.y,
+          zoneIndex: cIdx,
+          barrageHitZones,
+        });
+      }
     }
-    this._notify('ARTILLERY BARRAGE INBOUND (10M RADIUS)');
+    this._notify(
+      this.artilleryUpgraded
+        ? 'UPGRADED TRI-ZONE ARTILLERY BARRAGE INBOUND!'
+        : 'ARTILLERY BARRAGE INBOUND (10M RADIUS)'
+    );
     return true;
   }
 
@@ -3074,6 +3621,148 @@ export class ZombieSurvivalManager {
     return cap > 0 && total / cap < 0.3;
   }
 
+  _triggerSpecialWaveBanner(wave) {
+    if (this._shownSpecialWaves.has(wave)) return false;
+    const defs = {
+      5: {
+        wave: 5,
+        title: 'Do you ready for a real attack?',
+        subtitle: 'An entire armored horde is approaching.',
+      },
+      7: {
+        wave: 7,
+        title: 'Wave 7: Armored Attack',
+        subtitle: '150 enhanced armored zombies are approaching.',
+      },
+      10: {
+        wave: 10,
+        title: 'This is the end?',
+        subtitle: 'Prepare for the final assault.',
+      },
+    };
+    const def = defs[wave];
+    if (!def) return false;
+    this._shownSpecialWaves.add(wave);
+    this.specialWaveBanner = {
+      wave: def.wave,
+      title: def.title,
+      subtitle: def.subtitle,
+      timer: 4.0,
+      duration: 4.0,
+    };
+    return true;
+  }
+
+  _startWave10Subwave(subIndex) {
+    const def = WAVE10_SUBWAVES[subIndex - 1];
+    if (!def) return false;
+    this.wave10Subwave = def.subwave;
+    this.wave10BreakTimer = 0;
+    this.wave10SubwaveTarget = def.count;
+    this.wave10SubwaveSpawned = 0;
+    this._spawnBatchTimer = 0.1;
+    if (def.subwave === 5) {
+      this.wave10Subwave5HeavyRemaining = 400;
+      this.wave10Subwave5MixedRemaining = 600;
+    } else {
+      this.wave10Subwave5HeavyRemaining = 0;
+      this.wave10Subwave5MixedRemaining = 0;
+    }
+    if (def.subwave > 1) {
+      this._notify(`WAVE 10 — ${def.label}`, 4.5);
+    }
+    return true;
+  }
+
+  _pickWave10ZombieOptions() {
+    const def = WAVE10_SUBWAVES[this.wave10Subwave - 1];
+    if (!def) return null;
+    if (def.type !== 'FINAL_MIXED') {
+      return { forcedType: def.type };
+    }
+    const heavyLeft = this.wave10Subwave5HeavyRemaining;
+    const mixedLeft = this.wave10Subwave5MixedRemaining;
+    const totalLeft = heavyLeft + mixedLeft;
+    if (totalLeft <= 0) return { forcedType: 'REGULAR' };
+    if (heavyLeft > 0 && (mixedLeft <= 0 || Math.random() < heavyLeft / totalLeft)) {
+      this.wave10Subwave5HeavyRemaining -= 1;
+      return { forcedType: 'ENHANCED_HEAVY' };
+    }
+    this.wave10Subwave5MixedRemaining -= 1;
+    const mixedPool = ['REGULAR', 'HELMET', 'ELITE', 'ENHANCED_HELMET', 'EXPLOSIVE'];
+    const pick = mixedPool[Math.floor(Math.random() * mixedPool.length)];
+    return { forcedType: pick };
+  }
+
+  _detonateExplosiveZombie(z, defenders = [], particles = null, sound = null) {
+    if (!z || !z.alive || z._exploded) return false;
+    z._exploded = true;
+    z.goldAwarded = true;
+    z.hp = 0;
+    z.alive = false;
+    z.combatCapable = false;
+    z.active = false;
+    z._target = null;
+    z._wireTarget = null;
+    this.zombies.killsTotal += 1;
+    this.zombies.waveKills += 1;
+    const idx = this.zombies.activeZombies.indexOf(z);
+    if (idx !== -1) this.zombies.activeZombies.splice(idx, 1);
+
+    // 1. Destroy all barbed wire segments within 5m (70px)
+    let wireRemoved = false;
+    for (let i = 0; i < this.barbedWires.length; i++) {
+      const bw = this.barbedWires[i];
+      if (!bw || bw.destroyed) continue;
+      const cos = Math.cos(bw.angle);
+      const sin = Math.sin(bw.angle);
+      const half = bw.lengthPx * 0.5;
+      const x1 = bw.x - cos * half;
+      const y1 = bw.y - sin * half;
+      const x2 = bw.x + cos * half;
+      const y2 = bw.y + sin * half;
+      if (this._pointToSegmentDist(z.x, z.y, x1, y1, x2, y2) <= EXPLOSIVE_WIRE_DESTROY_RADIUS_PX) {
+        bw.destroyed = true;
+        wireRemoved = true;
+      }
+    }
+    if (wireRemoved) {
+      this.barbedWires = this.barbedWires.filter((bw) => bw && !bw.destroyed);
+    }
+
+    // 2. Injure/kill at most 2 nearby ground soldiers within 5m
+    const nearby = [];
+    for (let i = 0; i < defenders.length; i++) {
+      const s = defenders[i];
+      if (!s || !s.alive || s.isZombie || s._zsWatchtowerId || s._zsTowerGarrison) continue;
+      const d = Math.hypot(s.x - z.x, s.y - z.y);
+      if (d <= EXPLOSIVE_WIRE_DESTROY_RADIUS_PX) {
+        nearby.push({ s, d });
+      }
+    }
+    nearby.sort((a, b) => a.d - b.d);
+    const maxSoldiers = Math.min(2, nearby.length);
+    for (let i = 0; i < maxSoldiers; i++) {
+      const target = nearby[i].s;
+      target.takeDamage?.(150, null, target.x, target.y, Math.atan2(target.y - z.y, target.x - z.x), 'he', null);
+    }
+
+    // 3. Finite green acid burn puddle (auto-fades out, no blood/gore graphic)
+    if (this.acidPools.length >= 40) {
+      this.acidPools.shift();
+    }
+    this.acidPools.push({
+      x: z.x,
+      y: z.y,
+      radius: 32,
+      timer: 8.0,
+      maxTimer: 8.0,
+    });
+    particles?.spawnSmokeCloud?.(z.x, z.y, 8, 22, 2.2, 0.55, 28);
+    sound?.playGrenade?.();
+    return true;
+  }
+
   startWave() {
     if (this.waveState === 'ACTIVE' || this.waveState === 'CAMPAIGN_WON' || this.waveState === 'GAME_OVER') {
       return false;
@@ -3091,6 +3780,15 @@ export class ZombieSurvivalManager {
     this._spawnBatchTimer = 0.1;
     this.waveState = 'ACTIVE';
     this.artilleryUsesLeft = this.wave >= 5 ? 5 : (this.wave >= 3 ? 2 : 0);
+    if (this.wave === 10) {
+      this._startWave10Subwave(1);
+    } else {
+      this.wave10Subwave = 0;
+      this.wave10BreakTimer = 0;
+      this.wave10SubwaveTarget = 0;
+      this.wave10SubwaveSpawned = 0;
+    }
+    this._triggerSpecialWaveBanner(this.wave);
     this._notify(`WAVE ${String(this.wave).padStart(2, '0')} STARTED (${this.waveTargetZombies} ZOMBIES)`);
     return true;
   }
@@ -3102,6 +3800,19 @@ export class ZombieSurvivalManager {
       this.noticeTimer = Math.max(0, this.noticeTimer - dt);
       if (this.noticeTimer === 0) this.noticeText = '';
     }
+    if (this.specialWaveBanner) {
+      this.specialWaveBanner.timer = Math.max(0, this.specialWaveBanner.timer - dt);
+      if (this.specialWaveBanner.timer <= 0) {
+        this.specialWaveBanner = null;
+      }
+    }
+    for (let i = this.acidPools.length - 1; i >= 0; i--) {
+      const ap = this.acidPools[i];
+      ap.timer -= dt;
+      if (ap.timer <= 0) {
+        this.acidPools.splice(i, 1);
+      }
+    }
     if (this.activeDiscoveryPopup) {
       this.activeDiscoveryPopup.timer = Math.max(0, this.activeDiscoveryPopup.timer - dt);
       if (this.activeDiscoveryPopup.timer <= 0) {
@@ -3110,8 +3821,10 @@ export class ZombieSurvivalManager {
     }
     if (this.artilleryCooldown > 0) this.artilleryCooldown = Math.max(0, this.artilleryCooldown - dt);
     if (this.airSupportCooldown > 0) this.airSupportCooldown = Math.max(0, this.airSupportCooldown - dt);
+    if (this.katyushaCooldown > 0) this.katyushaCooldown = Math.max(0, this.katyushaCooldown - dt);
     if (this.grenadeCooldown > 0) this.grenadeCooldown = Math.max(0, this.grenadeCooldown - dt);
     this._updateAirSupports(dt, particles, sound, camera);
+    this._updateKatyushas(dt, particles, sound, camera);
 
     // Update snow weather particles & ground-level wind-blown snow streaks
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
@@ -3147,6 +3860,11 @@ export class ZombieSurvivalManager {
         for (const z of hits) {
           const dCenter = Math.hypot(z.x - cx, z.y - cy);
           if (dCenter > ARTILLERY_RADIUS_PX) continue;
+          if (b.barrageHitZones) {
+            const prevZone = b.barrageHitZones.get(z.id);
+            if (prevZone !== undefined && prevZone !== b.zoneIndex) continue;
+            b.barrageHitZones.set(z.id, b.zoneIndex);
+          }
           const dImpact = Math.hypot(z.x - b.x, z.y - b.y);
           const dmg = Math.max(45, 165 * (1 - dImpact / (ARTILLERY_RADIUS_PX * 1.45)));
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - b.y, z.x - b.x), 'he');
@@ -3243,8 +3961,34 @@ export class ZombieSurvivalManager {
       return;
     }
 
-    // Staggered batch zombie spawning around perimeter
-    if (this.waveSpawned < this.waveTargetZombies) {
+    // Wave 10 intermission break between sequential subwaves (no spawning, player can still build/deploy/use skills)
+    if (this.wave === 10 && this.wave10BreakTimer > 0) {
+      this.wave10BreakTimer = Math.max(0, this.wave10BreakTimer - dt);
+      if (this.wave10BreakTimer <= 0) {
+        this._startWave10Subwave(this.wave10Subwave + 1);
+      }
+    } else if (this.wave === 10) {
+      if (this.wave10SubwaveSpawned < this.wave10SubwaveTarget) {
+        this._spawnBatchTimer -= dt;
+        if (this._spawnBatchTimer <= 0) {
+          this._spawnBatchTimer = 0.45;
+          const batchCap = this.wave10Subwave === 5 ? 36 : Math.min(28, Math.max(6, Math.ceil(this.wave10SubwaveTarget / 16)));
+          const toSpawn = Math.min(batchCap, this.wave10SubwaveTarget - this.wave10SubwaveSpawned);
+          for (let k = 0; k < toSpawn; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = BASE_RADIUS_PX + 1100 + Math.random() * 1450;
+            const zx = Math.max(80, Math.min(CONFIG.WORLD.WIDTH - 80, this.centerX + Math.cos(ang) * r));
+            const zy = Math.max(80, Math.min(CONFIG.WORLD.HEIGHT - 80, this.centerY + Math.sin(ang) * r));
+            const opts = this._pickWave10ZombieOptions();
+            const spawned = this.zombies.spawnZombie(zx, zy, ang + Math.PI, this.wave, opts);
+            if (!spawned) break;
+            this.wave10SubwaveSpawned += 1;
+            this.waveSpawned += 1;
+          }
+        }
+      }
+    } else if (this.waveSpawned < this.waveTargetZombies) {
+      // Staggered batch zombie spawning around perimeter (Waves 1-9)
       this._spawnBatchTimer -= dt;
       if (this._spawnBatchTimer <= 0) {
         this._spawnBatchTimer = 0.55;
@@ -3255,7 +3999,8 @@ export class ZombieSurvivalManager {
           const r = BASE_RADIUS_PX + 1100 + Math.random() * 1450;
           const zx = Math.max(80, Math.min(CONFIG.WORLD.WIDTH - 80, this.centerX + Math.cos(ang) * r));
           const zy = Math.max(80, Math.min(CONFIG.WORLD.HEIGHT - 80, this.centerY + Math.sin(ang) * r));
-          this.zombies.spawnZombie(zx, zy, ang + Math.PI, this.wave);
+          const spawned = this.zombies.spawnZombie(zx, zy, ang + Math.PI, this.wave);
+          if (!spawned) break;
           this.waveSpawned += 1;
         }
       }
@@ -3288,6 +4033,7 @@ export class ZombieSurvivalManager {
       centerX: this.centerX,
       centerY: this.centerY,
       particles,
+      onExplosiveDetonate: (z) => this._detonateExplosiveZombie(z, defenders, particles, sound),
     });
 
     // Immediately destroy any Watchtower whose HP reached 0 during this update tick
@@ -3297,8 +4043,27 @@ export class ZombieSurvivalManager {
       }
     }
 
+    // Wave 10 sequential subwave completion -> 5s break before next subwave (or Wave 10 final victory)
+    if (
+      this.wave === 10 &&
+      this.wave10BreakTimer <= 0 &&
+      this.wave10Subwave < 5 &&
+      this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+      this.zombies.activeZombies.length === 0
+    ) {
+      this.wave10BreakTimer = 5.0;
+      this._notify(`SUBWAVE ${this.wave10Subwave}/5 CLEARED — NEXT WAVE IN 5S`, 5.0);
+      return;
+    }
+
     // Check Wave Victory
-    if (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0) {
+    const waveReadyToComplete = this.wave === 10
+      ? (this.wave10Subwave === 5 &&
+         this.wave10BreakTimer <= 0 &&
+         this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+         this.zombies.activeZombies.length === 0)
+      : (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0);
+    if (waveReadyToComplete) {
       // Increment survival counter for living defenders & promote eligible Riflemen (3+ waves -> Veteran -> 15% Sniper) and PPSh-41 (15% DP-27)
       let sniperPromotedThisWave = 0;
       let dp27PromotedThisWave = 0;
@@ -3387,6 +4152,21 @@ export class ZombieSurvivalManager {
       }
     }
     this._renderCratersAndProps(ctx, viewBounds);
+
+    // 1b. Green acid burn puddles from Explosive Zombies (auto-fade, no blood/gore)
+    for (let i = 0; i < this.acidPools.length; i++) {
+      const ap = this.acidPools[i];
+      const alpha = Math.max(0, Math.min(1, ap.timer / ap.maxTimer)) * 0.52;
+      ctx.save();
+      ctx.fillStyle = `rgba(92, 232, 56, ${alpha.toFixed(3)})`;
+      ctx.strokeStyle = `rgba(148, 255, 110, ${(alpha * 1.1).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ap.x, ap.y, ap.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 2. Single 15m Soldier Deployment Zone ring (controlled by showDeployZone toggle; old 30m ring removed)
     const placingSoldier = this.buildTool === 'REGULAR' || this.buildTool === 'PPSH';
@@ -3870,10 +4650,82 @@ export class ZombieSurvivalManager {
       }
     }
 
-    // 8. Live Ghost Placement / Artillery / Air Support Preview (with green/red validity & cost)
+    // 7e. Active Katyusha Rocket Salvos (pooled rockets + smoke trails)
+    if (this.activeKatyushas && this.activeKatyushas.length > 0) {
+      ctx.save();
+      for (const salvo of this.activeKatyushas) {
+        for (const r of salvo.rockets) {
+          if (!r.active || !r.launched) continue;
+          const ux = Math.cos(r.angle);
+          const uy = Math.sin(r.angle);
+          // Smoke trail behind rocket
+          ctx.strokeStyle = 'rgba(215, 222, 232, 0.55)';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(r.x - ux * 58, r.y - uy * 58);
+          ctx.lineTo(r.x - ux * 8, r.y - uy * 8);
+          ctx.stroke();
+          // Flame exhaust + rocket warhead
+          ctx.strokeStyle = 'rgba(255, 154, 58, 0.92)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(r.x - ux * 16, r.y - uy * 16);
+          ctx.lineTo(r.x, r.y);
+          ctx.stroke();
+          ctx.fillStyle = '#5c6652';
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 8. Live Ghost Placement / Artillery / Air Support / Katyusha Preview
     if (this.buildTool && mouseWorld) {
       ctx.save();
-      if (this.buildTool === 'AIR_SUPPORT') {
+      if (this.buildTool === 'KATYUSHA') {
+        if (this.katyushaDragStart) {
+          const endPt = this.katyushaDragEnd || mouseWorld;
+          const p = this.computeKatyushaParams(this.katyushaDragStart.x, this.katyushaDragStart.y, endPt.x, endPt.y);
+          const colStroke = p.valid ? 'rgba(255, 110, 84, 0.96)' : 'rgba(235, 86, 74, 0.85)';
+          const colFill = p.valid ? 'rgba(255, 110, 84, 0.16)' : 'rgba(235, 86, 74, 0.12)';
+          const halfW = p.widthPx * 0.5;
+          const x2 = p.startX + p.ux * p.corridorLen;
+          const y2 = p.startY + p.uy * p.corridorLen;
+          ctx.fillStyle = colFill;
+          ctx.beginPath();
+          ctx.moveTo(p.startX + p.px * halfW, p.startY + p.py * halfW);
+          ctx.lineTo(x2 + p.px * halfW, y2 + p.py * halfW);
+          ctx.lineTo(x2 - p.px * halfW, y2 - p.py * halfW);
+          ctx.lineTo(p.startX - p.px * halfW, p.startY - p.py * halfW);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = colStroke;
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([8, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = colStroke;
+          ctx.font = '700 10px monospace';
+          ctx.fillText(
+            p.valid ? `KATYUSHA SALVO (${KATYUSHA_TOTAL_ROCKETS} ROCKETS)` : 'DRAG LONGER TO SET KATYUSHA',
+            p.endX + 12,
+            p.endY - 10
+          );
+        } else {
+          ctx.strokeStyle = 'rgba(255, 110, 84, 0.88)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(mouseWorld.x, mouseWorld.y, 18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#ff9682';
+          ctx.font = '700 9.5px monospace';
+          ctx.fillText('PRESS & DRAG FOR KATYUSHA (20 ROCKETS)', mouseWorld.x + 14, mouseWorld.y - 10);
+        }
+      } else if (this.buildTool === 'AIR_SUPPORT') {
         if (this.airSupportDragStart) {
           const endPt = this.airSupportDragEnd || mouseWorld;
           const p = this.computeAirSupportParams(this.airSupportDragStart.x, this.airSupportDragStart.y, endPt.x, endPt.y);
@@ -3929,15 +4781,18 @@ export class ZombieSurvivalManager {
       } else if (this.buildTool === 'ARTILLERY') {
         const ax = mouseWorld.x;
         const ay = mouseWorld.y;
-        // Outer 10m blast radius zone
+        const circles = this.getArtilleryStrikeCircles(ax, ay);
+        // Outer 10m blast radius zone(s): 1 circle normally, 3 overlapping triangular circles after upgrade
         ctx.strokeStyle = 'rgba(245, 200, 66, 0.94)';
         ctx.fillStyle = 'rgba(245, 200, 66, 0.13)';
         ctx.lineWidth = 2.4;
         ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.arc(ax, ay, ARTILLERY_RADIUS_PX, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        for (const c of circles) {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
 
         // Inner center target indicator ring + bullseye + crosshair locked to cursor
         ctx.setLineDash([]);
@@ -4418,12 +5273,20 @@ export class ZombieSurvivalManager {
       artilleryUsesLeft: this.artilleryUsesLeft,
       artilleryMaxUses: this.wave >= 5 ? 5 : (this.wave >= 3 ? 2 : 0),
       artilleryCooldown: this.artilleryCooldown,
+      artilleryUpgraded: this.artilleryUpgraded,
+      artilleryUpgradeUnlocked: this.wave >= ARTILLERY_UPGRADE_UNLOCK_WAVE,
+      artilleryUpgradeCost: ARTILLERY_UPGRADE_COST,
       airSupportUnlocked: this.wave >= AIR_SUPPORT_UNLOCK_WAVE,
       airSupportCooldown: this.airSupportCooldown,
+      katyushaUnlocked: this.wave >= KATYUSHA_UNLOCK_WAVE,
+      katyushaCooldown: this.katyushaCooldown,
       grenadeUnlocked: this.wave >= 3,
       grenadeCooldown: this.grenadeCooldown,
       lowAmmo: this.hasLowAmmo(infantry),
       noticeText: this.noticeText,
+      specialWaveBanner: this.specialWaveBanner ? { ...this.specialWaveBanner } : null,
+      wave10Subwave: this.wave === 10 ? this.wave10Subwave : 0,
+      wave10BreakTimer: this.wave10BreakTimer,
       showDeployZone: this.showDeployZone,
       discoveryPopup: this.activeDiscoveryPopup,
       airdrop: this.airdrop

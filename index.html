@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>T-34-85 Top-Down Tank Simulator</title>
-  <link rel="stylesheet" href="./style.css?v=63" />
+  <link rel="stylesheet" href="./style.css?v=64" />
 </head>
 <body class="menu-active">
   <canvas id="game-canvas"></canvas>
@@ -664,6 +664,15 @@
       </div>
     </section>
 
+    <!-- Fullscreen Special Wave Banner (Wave 5, 7, 10 - non-blocking, pointer-events: none) -->
+    <div class="zs-special-wave-banner hidden" id="zs-special-wave-banner" aria-live="polite">
+      <div class="zs-special-wave-inner">
+        <div class="zs-special-wave-kicker" id="zs-special-wave-kicker">SPECIAL WAVE</div>
+        <h2 class="zs-special-wave-title" id="zs-special-wave-title"></h2>
+        <p class="zs-special-wave-subtitle" id="zs-special-wave-subtitle"></p>
+      </div>
+    </div>
+
     <!-- Top-Left Battlefield Stats Cluster beside Minimap (KILLS & SOLDIERS LOST only) -->
     <div class="zs-minimap-stats hidden" id="zs-minimap-stats" aria-label="Battlefield Casualties">
       <div class="zs-stat-item">
@@ -705,6 +714,35 @@
             <img src="./assets/deploy/artillery.svg" alt="Artillery Barrage" width="100" height="36" />
           </div>
           <button type="button" class="engine-btn state-idle" id="zs-btn-artillery" style="width:100%;padding:3px 6px;font-size:10px;">CALL ARTILLERY</button>
+        </div>
+
+        <div class="zs-side-block zs-tip-wrap" id="zs-artillery-upgrade-block" data-zs-info="ARTILLERY_UPGRADE">
+          <div class="zs-side-title"><span>ARTILLERY UPGRADE</span><span id="zs-artillery-upgrade-status" style="color:#f5c842;">1000G</span></div>
+          <div class="zs-side-art">
+            <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
+              <rect width="100" height="36" fill="#101820"/>
+              <circle cx="50" cy="12" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
+              <circle cx="42" cy="24" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
+              <circle cx="58" cy="24" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
+            </svg>
+          </div>
+          <button type="button" class="engine-btn state-idle" id="zs-btn-artillery-upgrade" style="width:100%;padding:3px 6px;font-size:9.5px;">UPGRADE (1000G)</button>
+        </div>
+
+        <div class="zs-side-block zs-tip-wrap" id="zs-katyusha-block" data-zs-info="KATYUSHA">
+          <div class="zs-side-title"><span>KATYUSHA (20 RKT)</span><span id="zs-katyusha-status" style="color:#ff8466;">W5+</span></div>
+          <div class="zs-side-art">
+            <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
+              <rect width="100" height="36" fill="#101820"/>
+              <line x1="14" y1="28" x2="48" y2="12" stroke="#ffb066" stroke-width="1.8"/>
+              <line x1="28" y1="30" x2="62" y2="14" stroke="#ff7a52" stroke-width="1.8"/>
+              <line x1="42" y1="28" x2="78" y2="11" stroke="#ffb066" stroke-width="1.8"/>
+              <polygon points="78,9 84,9 80,14" fill="#ff7a52"/>
+              <polygon points="62,12 68,12 64,17" fill="#ff7a52"/>
+              <polygon points="48,10 54,10 50,15" fill="#ffb066"/>
+            </svg>
+          </div>
+          <button type="button" class="engine-btn state-idle" id="zs-btn-katyusha" style="width:100%;padding:3px 6px;font-size:10px;">KATYUSHA</button>
         </div>
 
         <div class="zs-side-block zs-tip-wrap" data-zs-info="AIR_SUPPORT">
@@ -888,6 +926,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=63"></script>
+  <script type="module" src="./src/main.js?v=64"></script>
 </body>
 </html>

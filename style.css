@@ -2495,3 +2495,67 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   justify-content: space-between;
   gap: 4px;
 }
+
+.zs-side-block.is-cooldown .zs-side-art {
+  filter: brightness(0.42) saturate(0.55);
+  transition: filter 0.2s ease;
+}
+
+.zs-side-block.is-upgraded {
+  border-color: rgba(169, 204, 137, 0.55);
+  background: rgba(24, 38, 28, 0.85);
+}
+
+/* Fullscreen Special Wave Banner (Wave 5, 7, 10) */
+.zs-special-wave-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(6, 9, 14, 0.72) 0%, rgba(4, 6, 10, 0.86) 100%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.zs-special-wave-banner.visible {
+  opacity: 1;
+}
+
+.zs-special-wave-inner {
+  text-align: center;
+  max-width: min(760px, 90vw);
+  padding: 28px 36px;
+  border-top: 2px solid rgba(196, 152, 255, 0.65);
+  border-bottom: 2px solid rgba(196, 152, 255, 0.65);
+  background: rgba(10, 14, 22, 0.55);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+
+.zs-special-wave-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+  color: #d8b4fe;
+  margin-bottom: 10px;
+}
+
+.zs-special-wave-title {
+  margin: 0 0 10px 0;
+  font-size: clamp(26px, 4.2vw, 46px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f8fafc;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+}
+
+.zs-special-wave-subtitle {
+  margin: 0;
+  font-size: clamp(14px, 1.8vw, 20px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+}

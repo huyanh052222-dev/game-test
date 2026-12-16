@@ -4,7 +4,7 @@
  * hit flinch, natural collapse animation, and persistent ground blood pool.
  */
 import { CONFIG } from './config.js';
-import { RIFLE_WEAPONS } from './combat/projectileData.js?v=63';
+import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 import { DetectionTracker, DETECTION_STATE } from './combat/detection.js';
 import {
   createSoldierInventory,
