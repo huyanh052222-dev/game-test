@@ -8,7 +8,7 @@
  * - Progressive Christmas weather (overcast -> heavy snow -> blizzard)
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=65';
+import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=66';
 import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 
 export const ZS_PX_PER_METER = 14;
