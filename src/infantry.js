@@ -3026,9 +3026,13 @@ export class GermanSoldier {
       ctx.fill();
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    const shGrad = ctx.createRadialGradient(lerp(-1, -2, f), lerp(1.5, 1.0, f), 2.5, lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(12.0, 17.5, f));
+    shGrad.addColorStop(0, 'rgba(10, 14, 20, 0.38)');
+    shGrad.addColorStop(0.6, 'rgba(12, 16, 22, 0.16)');
+    shGrad.addColorStop(1, 'rgba(12, 16, 22, 0)');
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(10.0, 16.5, f), lerp(10.8, 9.0, f), 0, 0, Math.PI * 2);
+    ctx.ellipse(lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(12.0, 17.5, f), lerp(12.5, 10.5, f), 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. Legs & Jackboots (drawn below torso)
@@ -3286,17 +3290,23 @@ export class GermanSoldier {
     const shHalf = lerp(8.8, 6.8, fallT);
     const waistHalf = lerp(6.0, 5.4, fallT);
 
-    // Shaped shoulder-to-waist uniform
-    const tunicColor = isTanker
-      ? (isSoviet ? '#34392f' : '#202226')
-      : (isSoviet ? '#6f6b47' : '#576352');
+    // Shaped shoulder-to-waist uniform with directional shading (reduces flat vector look)
+    const tunicGrad = ctx.createLinearGradient(lenBack, -shHalf, lenFront, shHalf);
+    if (isTanker) {
+      tunicGrad.addColorStop(0, isSoviet ? '#444a3d' : '#2c2f34');
+      tunicGrad.addColorStop(1, isSoviet ? '#242820' : '#14161a');
+    } else {
+      tunicGrad.addColorStop(0, isSoviet ? '#807b54' : '#65735f');
+      tunicGrad.addColorStop(0.55, isSoviet ? '#686443' : '#505c4b');
+      tunicGrad.addColorStop(1, isSoviet ? '#48452e' : '#374033');
+    }
     const foldColor = isTanker
       ? (isSoviet ? '#272b23' : '#16181b')
-      : (isSoviet ? '#575336' : '#434d3f');
+      : (isSoviet ? '#4d4930' : '#3b4537');
 
-    ctx.fillStyle = tunicColor;
-    ctx.strokeStyle = '#181c16';
-    ctx.lineWidth = 1.05;
+    ctx.fillStyle = tunicGrad;
+    ctx.strokeStyle = 'rgba(20, 24, 18, 0.72)';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
     ctx.moveTo(lenBack, -waistHalf);
     ctx.lineTo(lerp(0.5, 2.5, fallT), -shHalf);
@@ -3725,9 +3735,13 @@ export class GermanSoldier {
     }
 
     if (isSoviet) {
-      // Soviet SSh-40 steel helmet (rounded olive-green dome)
-      ctx.fillStyle = '#4e5838';
-      ctx.strokeStyle = '#1c2114';
+      // Soviet SSh-40 steel helmet with radial dome shading & subtle metallic rim glint
+      const sGrad = ctx.createRadialGradient(-1.2, -1.2, 0.8, 0, 0, 5.6);
+      sGrad.addColorStop(0, '#66734b');
+      sGrad.addColorStop(0.65, '#4b5536');
+      sGrad.addColorStop(1, '#2b321e');
+      ctx.fillStyle = sGrad;
+      ctx.strokeStyle = 'rgba(24, 28, 18, 0.78)';
       ctx.lineWidth = 1.0;
       ctx.beginPath();
       ctx.ellipse(0, 0, 5.2, 4.9, 0, 0, Math.PI * 2);

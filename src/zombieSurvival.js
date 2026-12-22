@@ -8,7 +8,7 @@
  * - Progressive Christmas weather (overcast -> heavy snow -> blizzard)
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=64';
+import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=65';
 import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 
 export const ZS_PX_PER_METER = 14;
@@ -1836,35 +1836,42 @@ export class ZombieSurvivalManager {
     let s = 918273;
     const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 
-    // Seamless 512x512 high-frequency winter snow crystals, frozen soil pores & pebble micro-relief
-    for (let i = 0; i < 4200; i++) {
+    // Seamless 512x512 crisp winter snow surface: fine wind-swept ripples & frost crystals (zero blocky squares)
+    for (let i = 0; i < 2400; i++) {
       const x = rand() * tileSize;
       const y = rand() * tileSize;
       const pick = rand();
-      if (pick < 0.44) {
-        tctx.fillStyle = 'rgba(255, 255, 255, 0.36)'; // bright frost crystal glint
-        tctx.fillRect(x, y, 1.4, 1.4);
-      } else if (pick < 0.78) {
-        tctx.fillStyle = 'rgba(130, 146, 162, 0.28)'; // wind-scoured ice micro-shadow
-        tctx.fillRect(x, y, 1.8 + rand() * 2.2, 1.0);
+      if (pick < 0.55) {
+        tctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        tctx.beginPath();
+        tctx.arc(x, y, 0.5 + rand() * 0.65, 0, Math.PI * 2);
+        tctx.fill();
+      } else if (pick < 0.88) {
+        tctx.fillStyle = 'rgba(138, 156, 174, 0.14)';
+        tctx.beginPath();
+        tctx.ellipse(x, y, 2.5 + rand() * 4.0, 0.8 + rand() * 0.7, 0.15, 0, Math.PI * 2);
+        tctx.fill();
       } else {
-        tctx.fillStyle = 'rgba(72, 60, 49, 0.26)'; // frozen mud / grit speck
-        tctx.fillRect(x, y, 1.6, 1.6);
+        tctx.fillStyle = 'rgba(84, 72, 60, 0.12)';
+        tctx.beginPath();
+        tctx.arc(x, y, 0.6 + rand() * 0.7, 0, Math.PI * 2);
+        tctx.fill();
       }
     }
-    // Fine wind-blown snow micro-striations (wrapped horizontally for seamless tiling)
-    tctx.strokeStyle = 'rgba(242, 248, 255, 0.18)';
-    tctx.lineWidth = 0.9;
+    // Smooth wind-blown snowdrift micro-striations (wrapped seamlessly)
+    tctx.strokeStyle = 'rgba(246, 251, 255, 0.24)';
+    tctx.lineWidth = 1.0;
+    tctx.lineCap = 'round';
     tctx.beginPath();
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 140; i++) {
       const x = rand() * tileSize;
       const y = rand() * tileSize;
-      const len = 8 + rand() * 18;
+      const len = 14 + rand() * 28;
       tctx.moveTo(x, y);
-      tctx.lineTo(x + len, y + len * 0.14);
+      tctx.quadraticCurveTo(x + len * 0.5, y - 1.5, x + len, y + len * 0.12);
       if (x + len > tileSize) {
         tctx.moveTo(x - tileSize, y);
-        tctx.lineTo(x - tileSize + len, y + len * 0.14);
+        tctx.quadraticCurveTo(x - tileSize + len * 0.5, y - 1.5, x - tileSize + len, y + len * 0.12);
       }
     }
     tctx.stroke();
@@ -1954,13 +1961,22 @@ export class ZombieSurvivalManager {
       ctx.restore();
     }
 
-    // Fine winter micro-grain & wind-blown snow ripples for close-up sharpness
-    for (let i = 0; i < 1600; i++) {
+    // Smooth wind-sculpted snowdrift waves across the steppe (replaces blurry stretched fillRect specks)
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 240; i++) {
       const rx = rand() * size;
       const ry = rand() * size;
-      ctx.fillStyle = rand() < 0.55 ? 'rgba(246, 251, 255, 0.30)' : 'rgba(98, 90, 82, 0.22)';
-      ctx.fillRect(rx, ry, 2.2 + rand() * 4.5, 1.1 + rand() * 1.6);
+      const rLen = 30 + rand() * 75;
+      const ang = 0.18 + (rand() - 0.5) * 0.22;
+      ctx.strokeStyle = rand() < 0.62 ? 'rgba(244, 250, 255, 0.24)' : 'rgba(138, 156, 174, 0.18)';
+      ctx.lineWidth = 2.0 + rand() * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.quadraticCurveTo(rx + Math.cos(ang) * rLen * 0.5, ry + Math.sin(ang) * rLen * 0.5 - 3, rx + Math.cos(ang) * rLen, ry + Math.sin(ang) * rLen);
+      ctx.stroke();
     }
+    ctx.restore();
 
     // 4. Old tank track ruts & displaced snow ridges across the winter plain
     ctx.save();
@@ -2075,65 +2091,58 @@ export class ZombieSurvivalManager {
       ctx.rotate(cr.rot);
       ctx.scale(1, cr.ecc);
 
-      // Irregular 14-point jagged outer ejecta lip (zero per-frame gradient allocation for stable FPS)
-      ctx.fillStyle = 'rgba(78, 66, 54, 0.42)';
+      // 1. Soft feathered soot & mud ejecta halo (no harsh polygon edges)
+      const outerGrad = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.55);
+      outerGrad.addColorStop(0, 'rgba(32, 25, 20, 0.78)');
+      outerGrad.addColorStop(0.55, 'rgba(64, 53, 43, 0.52)');
+      outerGrad.addColorStop(0.82, 'rgba(92, 80, 68, 0.18)');
+      outerGrad.addColorStop(1, 'rgba(92, 80, 68, 0)');
+      ctx.fillStyle = outerGrad;
       ctx.beginPath();
-      for (let v = 0; v < 14; v++) {
-        const va = (v * Math.PI * 2) / 14;
-        const vr = r * (1.28 + Math.sin(v * 2.7 + cr.rot * 3) * 0.16);
-        const vx = Math.cos(va) * vr;
-        const vy = Math.sin(va) * vr;
-        if (v === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
+      ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
       ctx.fill();
 
-      // Mid crater wall
-      ctx.fillStyle = 'rgba(48, 39, 31, 0.86)';
-      ctx.beginPath();
-      for (let v = 0; v < 12; v++) {
-        const va = (v * Math.PI * 2) / 12;
-        const vr = r * (0.90 + Math.cos(v * 3.1 + cr.rot) * 0.09);
-        const vx = Math.cos(va) * vr;
-        const vy = Math.sin(va) * vr;
-        if (v === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // Deep shaded crater bowl core (offset NW for 2.5D depth)
-      ctx.fillStyle = `rgba(20, 16, 13, ${(0.68 + cr.depth * 0.26).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.14, -r * 0.14, r * 0.56, r * 0.50, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Crisp radial earth cracks & scattered rubble chunks around crater lip
-      ctx.strokeStyle = 'rgba(28, 22, 18, 0.62)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      for (let k = 0; k < 5; k++) {
-        const ka = cr.rot + k * 1.25;
-        ctx.moveTo(Math.cos(ka) * r * 0.84, Math.sin(ka) * r * 0.84);
-        ctx.lineTo(Math.cos(ka) * r * 1.38, Math.sin(ka) * r * 1.38);
-      }
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(62, 52, 42, 0.84)';
-      for (let k = 0; k < 5; k++) {
-        const ka = cr.rot + k * 1.25 + 0.38;
-        ctx.fillRect(Math.cos(ka) * r * 1.06 - 1.5, Math.sin(ka) * r * 1.06 - 1.5, 3.2, 2.6);
+      // 2. Radial blast dirt & soot splatter rays (tapered, organic)
+      ctx.strokeStyle = 'rgba(42, 34, 27, 0.45)';
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 14; k++) {
+        const ka = cr.rot + k * 0.448 + Math.sin(k * 3.1) * 0.15;
+        const len = r * (1.25 + (k % 3) * 0.24);
+        ctx.lineWidth = 2.6 - (k % 3) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ka) * r * 0.62, Math.sin(ka) * r * 0.62);
+        ctx.lineTo(Math.cos(ka) * len, Math.sin(ka) * len);
+        ctx.stroke();
       }
 
-      // Partial snow drifted into crater lee side & sunlit SE rim
-      ctx.fillStyle = 'rgba(232, 241, 249, 0.54)';
+      // 3. Deep shaded crater bowl core with directional 2.5D depth
+      const bowlGrad = ctx.createRadialGradient(-r * 0.18, -r * 0.18, r * 0.08, 0, 0, r * 0.92);
+      bowlGrad.addColorStop(0, `rgba(14, 11, 9, ${(0.82 + cr.depth * 0.14).toFixed(2)})`);
+      bowlGrad.addColorStop(0.58, 'rgba(34, 27, 21, 0.85)');
+      bowlGrad.addColorStop(0.88, 'rgba(66, 56, 46, 0.45)');
+      bowlGrad.addColorStop(1, 'rgba(66, 56, 46, 0)');
+      ctx.fillStyle = bowlGrad;
       ctx.beginPath();
-      ctx.ellipse(r * 0.24, r * 0.16, r * 0.46, r * 0.28, 0.35, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(242, 248, 253, 0.52)';
-      ctx.lineWidth = 2.0;
+
+      // 4. Scattered frozen soil clods & frost rim highlight
+      ctx.fillStyle = 'rgba(54, 44, 36, 0.78)';
+      for (let k = 0; k < 7; k++) {
+        const ka = cr.rot + k * 0.9 + 0.3;
+        const crDist = r * (1.02 + (k % 2) * 0.22);
+        ctx.beginPath();
+        ctx.arc(Math.cos(ka) * crDist, Math.sin(ka) * crDist, 1.4 + (k % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(232, 241, 249, 0.44)';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.02, -0.35, 1.35);
+      ctx.ellipse(r * 0.24, r * 0.16, r * 0.42, r * 0.24, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(242, 248, 253, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.96, -0.35, 1.35);
       ctx.stroke();
 
       ctx.restore();
@@ -2182,26 +2191,35 @@ export class ZombieSurvivalManager {
       } else if (p.type === 'abandoned_sandbags' || p.type === 'base_sandbags') {
         const count = p.type === 'base_sandbags' ? 5 : 4;
         for (let b = 0; b < count; b++) {
-          const bx = (b - (count - 1) * 0.5) * 6.5;
+          const bx = (b - (count - 1) * 0.5) * 6.4;
           const by = Math.abs(b - (count - 1) * 0.5) * 1.8;
-          ctx.fillStyle = p.type === 'base_sandbags' ? '#92856e' : '#7d7463';
-          ctx.strokeStyle = '#332d25';
-          ctx.lineWidth = 0.9;
+          // Soft AO shadow per bag
+          ctx.fillStyle = 'rgba(18, 22, 28, 0.32)';
           ctx.beginPath();
-          ctx.ellipse(bx, by, 4.3, 2.6, 0, 0, Math.PI * 2);
+          ctx.ellipse(bx + 0.8, by + 1.1, 4.5, 2.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 3D directional burlap gradient
+          const bagGrad = ctx.createLinearGradient(bx, by - 2.6, bx, by + 2.6);
+          bagGrad.addColorStop(0, p.type === 'base_sandbags' ? '#aba088' : '#968b76');
+          bagGrad.addColorStop(0.6, p.type === 'base_sandbags' ? '#857862' : '#736857');
+          bagGrad.addColorStop(1, '#4c4336');
+          ctx.fillStyle = bagGrad;
+          ctx.strokeStyle = 'rgba(38, 32, 26, 0.72)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, 4.3, 2.5, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          // Burlap center seam & stitched ends
-          ctx.strokeStyle = 'rgba(54, 46, 38, 0.55)';
-          ctx.lineWidth = 0.65;
+          // Burlap seam & snow dusting
+          ctx.strokeStyle = 'rgba(54, 46, 38, 0.42)';
+          ctx.lineWidth = 0.55;
           ctx.beginPath();
-          ctx.moveTo(bx - 2.6, by);
-          ctx.lineTo(bx + 2.6, by);
+          ctx.moveTo(bx - 2.5, by);
+          ctx.lineTo(bx + 2.5, by);
           ctx.stroke();
-          // Frost/snow cap
-          ctx.fillStyle = 'rgba(238, 245, 252, 0.50)';
+          ctx.fillStyle = 'rgba(240, 247, 254, 0.58)';
           ctx.beginPath();
-          ctx.ellipse(bx - 0.6, by - 0.7, 2.5, 1.1, 0, 0, Math.PI * 2);
+          ctx.ellipse(bx - 0.5, by - 0.8, 2.7, 1.15, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (p.type === 'crates' || p.type === 'base_depot') {

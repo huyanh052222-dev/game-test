@@ -11,7 +11,7 @@ import { Tank } from './tank.js?v=9';
 import { HUD } from './hud.js?v=35';
 import { PanzerIIITarget } from './target.js?v=20';
 import { CombatDebugOverlay } from './combat/debugMode.js';
-import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=64';
+import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=65';
 import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=35';
 import { MODULE_STATE } from './combat/armorData.js';
 import { TacticalMinimap } from './minimap.js?v=60';
@@ -31,7 +31,7 @@ import { TutorialManager } from './tutorial.js?v=28';
 import { PauseManager } from './pauseManager.js?v=28';
 import { BgmManager, ZombiePlaylistBgm } from './bgmManager.js?v=36';
 import { PerformanceManager } from './performance.js?v=31';
-import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=64';
+import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=65';
 
 export const CONTROL_MODE = {
   TANK_CONTROL: 'TANK_CONTROL',
