@@ -11,7 +11,7 @@ import { Tank } from './tank.js?v=9';
 import { HUD } from './hud.js?v=35';
 import { PanzerIIITarget } from './target.js?v=20';
 import { CombatDebugOverlay } from './combat/debugMode.js';
-import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=67';
+import { createPanzerIIISquad, SOLDIER_STATE } from './infantry.js?v=68';
 import { BattlefieldEnvironment, GAME_MODE } from './environment.js?v=35';
 import { MODULE_STATE } from './combat/armorData.js';
 import { TacticalMinimap } from './minimap.js?v=60';
