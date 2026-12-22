@@ -3055,88 +3055,94 @@ export class GermanSoldier {
     const cos = Math.cos(bodyRot);
     const sin = Math.sin(bodyRot);
 
-    // 3D oblique projection: local (lx=forward, ly=right, lz=height) -> screen (x, y) + depth
+    // 3D oblique projection: local (lx=forward, ly=right, lz=height) -> screen (x, y)
+    // Feet at lz=0 sit directly on world (0,0) shadow
     const proj = (lx, ly, lz) => {
       const wx = lx * cos - ly * sin;
       const wy = lx * sin + ly * cos;
       return {
         x: wx,
-        y: wy * 0.78 - lz * 0.90,
-        depth: wy + lz * 0.02,
+        y: wy * 0.72 - lz * 0.86,
       };
     };
 
     const stand = 1 - f;
-    const crouchDrop = isCrouched ? 3.8 : 0;
-    const bobZ = isMovingAI ? Math.abs(Math.sin(this._movePhase)) * 1.9 : breathe * 0.35;
-    const leanX = isMovingAI ? 1.8 : (this._aimRaise * 1.2);
-    const hipZ = lerp(2.0, 9.8 - crouchDrop + bobZ, stand);
-    const shZ = lerp(2.4, 17.6 - crouchDrop + bobZ, stand);
-    const headZ = lerp(2.9, 22.0 - crouchDrop + bobZ, stand);
+    const crouchDrop = isCrouched ? 3.5 : 0;
+    const bobZ = isMovingAI ? Math.abs(Math.sin(this._movePhase)) * 1.4 : breathe * 0.2;
+    const leanX = isMovingAI ? 1.6 : (this._aimRaise * 1.1);
+    const hipZ = lerp(1.6, 8.8 - crouchDrop + bobZ, stand);
+    const waistZ = lerp(1.9, 11.4 - crouchDrop + bobZ, stand);
+    const shZ = lerp(2.2, 16.8 - crouchDrop + bobZ, stand);
+    const headZ = lerp(2.6, 20.6 - crouchDrop + bobZ, stand);
 
-    // 1. Soft 3D cast shadow on snow
+    // 1. Soft directional ground shadow anchored directly under the boots (lz = 0)
     const sun = lighting?.sunDir || { x: 0.65, y: 0.55 };
-    const shLen = lighting?.shadowLen || 1.15;
-    const shAlpha = lighting ? lighting.shadowAlpha : 0.32;
-    const shadowOffX = sun.x * 8.5 * shLen * stand;
-    const shadowOffY = sun.y * 6.5 * shLen * stand;
-    const shGrad = ctx.createRadialGradient(shadowOffX * 0.5, shadowOffY * 0.5, 2, shadowOffX * 0.5, shadowOffY * 0.5, lerp(13.5, 17.5, f));
-    shGrad.addColorStop(0, `rgba(10, 14, 22, ${(shAlpha + 0.12).toFixed(2)})`);
-    shGrad.addColorStop(0.6, `rgba(12, 18, 26, ${(shAlpha * 0.48).toFixed(2)})`);
-    shGrad.addColorStop(1, 'rgba(12, 18, 26, 0)');
+    const shLen = lighting?.shadowLen || 1.1;
+    const shAlpha = lighting ? lighting.shadowAlpha : 0.30;
+    const shOffX = sun.x * 5.2 * shLen * stand;
+    const shOffY = sun.y * 3.6 * shLen * stand;
+    const shGrad = ctx.createRadialGradient(shOffX * 0.5, shOffY * 0.5, 1.5, shOffX * 0.5, shOffY * 0.5, lerp(10.5, 16.0, f));
+    shGrad.addColorStop(0, `rgba(12, 16, 24, ${(shAlpha + 0.14).toFixed(2)})`);
+    shGrad.addColorStop(0.58, `rgba(14, 20, 28, ${(shAlpha * 0.45).toFixed(2)})`);
+    shGrad.addColorStop(1, 'rgba(14, 20, 28, 0)');
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(shadowOffX * 0.55, shadowOffY * 0.55 + 1.0, lerp(11.5, 16.5, f), lerp(7.5, 10.5, f), bodyRot * f, 0, Math.PI * 2);
+    ctx.ellipse(shOffX * 0.5, shOffY * 0.5, lerp(9.5, 15.5, f), lerp(6.2, 9.5, f), bodyRot * f, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. 3D Leg joints (running stride + lift vs standing brace vs sprawled dead)
-    const swing = isMovingAI ? Math.sin(this._movePhase) * 6.2 : (this._aimRaise > 0.2 ? 1.8 : 0.4);
-    const lLift = isMovingAI ? Math.max(0, Math.cos(this._movePhase)) * 3.0 : 0;
-    const rLift = isMovingAI ? Math.max(0, -Math.cos(this._movePhase)) * 3.0 : 0;
+    // 2. 3D Leg joints: sturdy wide combat stance when standing/aiming, natural stride when running
+    const swing = isMovingAI ? Math.sin(this._movePhase) * 5.8 : 0;
+    const lLift = isMovingAI ? Math.max(0, Math.cos(this._movePhase)) * 2.6 : 0;
+    const rLift = isMovingAI ? Math.max(0, -Math.cos(this._movePhase)) * 2.6 : 0;
+    const lStanceX = isMovingAI ? swing : 1.6;
+    const rStanceX = isMovingAI ? -swing : -2.2;
 
-    const lHip3 = { x: lerp(-6.0, -0.4 + leanX * 0.3, stand), y: lerp(-3.6, -3.1, stand), z: hipZ };
-    const lKnee3 = { x: lerp(-12.2, 0.8 + swing * 0.52, stand), y: lerp(-5.2, -3.3, stand), z: lerp(1.9, hipZ * 0.54 + lLift * 0.55, stand) };
-    const lFoot3 = { x: lerp(-18.2, swing, stand), y: lerp(-4.8, -3.2, stand), z: lerp(1.6, lLift, stand) };
+    const lHip3 = { x: lerp(-5.5, -0.3, stand), y: lerp(-3.4, -2.5, stand), z: hipZ };
+    const lKnee3 = { x: lerp(-11.5, lStanceX * 0.55 + 0.6, stand), y: lerp(-5.0, -3.2, stand), z: lerp(1.5, hipZ * 0.56 + lLift * 0.5, stand) };
+    const lFoot3 = { x: lerp(-17.5, lStanceX, stand), y: lerp(-4.5, -3.4, stand), z: lerp(1.2, lLift, stand) };
 
-    const rHip3 = { x: lerp(-6.0, -0.4 + leanX * 0.3, stand), y: lerp(3.6, 3.1, stand), z: hipZ };
-    const rKnee3 = { x: lerp(-11.4, 0.8 - swing * 0.52, stand), y: lerp(5.4, 3.3, stand), z: lerp(1.9, hipZ * 0.54 + rLift * 0.55, stand) };
-    const rFoot3 = { x: lerp(-17.8, -swing, stand), y: lerp(5.0, 3.2, stand), z: lerp(1.6, rLift, stand) };
+    const rHip3 = { x: lerp(-5.5, -0.3, stand), y: lerp(3.4, 2.5, stand), z: hipZ };
+    const rKnee3 = { x: lerp(-10.8, rStanceX * 0.55 + 0.4, stand), y: lerp(5.2, 3.2, stand), z: lerp(1.5, hipZ * 0.56 + rLift * 0.5, stand) };
+    const rFoot3 = { x: lerp(-17.0, rStanceX, stand), y: lerp(4.8, 3.4, stand), z: lerp(1.2, rLift, stand) };
 
-    // 3. 3D Arm & Weapon joints
-    const lSh3 = { x: lerp(2.0, 0.6 + leanX - hitPulse * 0.8, stand), y: lerp(-5.8, -6.2, stand), z: shZ };
-    const rSh3 = { x: lerp(2.0, 0.2 + leanX - hitPulse * 0.8, stand), y: lerp(5.8, 6.2, stand), z: shZ };
+    // 3. 3D Shoulder, Arm & Rifle joints (rifle held cleanly at right shoulder, pointing forward-left)
+    const lSh3 = { x: lerp(1.8, 0.4 + leanX - hitPulse * 0.6, stand), y: lerp(-5.2, -5.0, stand), z: shZ };
+    const rSh3 = { x: lerp(1.8, -0.2 + leanX - hitPulse * 0.6, stand), y: lerp(5.2, 5.0, stand), z: shZ };
 
-    let lEl3 = { x: lerp(7.5, 4.8 + leanX, stand), y: lerp(-9.5, -5.6, stand), z: lerp(2.2, shZ - 3.6, stand) };
-    let lHd3 = { x: lerp(12.5, 9.6 + leanX + recoilShift * 0.5, stand), y: lerp(-7.5, -1.6, stand), z: lerp(1.8, shZ - 2.6, stand) };
-    let rEl3 = { x: lerp(6.0, 2.8 + leanX, stand), y: lerp(9.5, 6.4, stand), z: lerp(2.2, shZ - 3.6, stand) };
-    let rHd3 = { x: lerp(9.5, 5.4 + leanX - boltHandShift + reloadHandShift + recoilShift * 0.5, stand), y: lerp(8.5, 2.2, stand), z: lerp(1.8, shZ - 2.4, stand) };
+    let lEl3 = { x: lerp(6.8, 4.6 + leanX, stand), y: lerp(-8.8, -5.4, stand), z: lerp(1.8, shZ - 2.6, stand) };
+    let lHd3 = { x: lerp(11.8, 9.8 + leanX + recoilShift * 0.4, stand), y: lerp(-6.8, 0.2, stand), z: lerp(1.5, shZ - 1.5, stand) };
+    let rEl3 = { x: lerp(5.5, 2.6 + leanX, stand), y: lerp(8.8, 5.8, stand), z: lerp(1.8, shZ - 3.0, stand) };
+    let rHd3 = { x: lerp(8.8, 5.4 + leanX - boltHandShift + reloadHandShift + recoilShift * 0.4, stand), y: lerp(7.8, 2.4, stand), z: lerp(1.5, shZ - 1.8, stand) };
 
     if (this._zsCarryingCrate && f < 0.2) {
-      lEl3 = { x: 6.5, y: -6.4, z: shZ - 4.0 };
-      lHd3 = { x: 12.2, y: -4.8, z: shZ - 4.2 };
-      rEl3 = { x: 6.5, y: 6.4, z: shZ - 4.0 };
-      rHd3 = { x: 12.2, y: 4.8, z: shZ - 4.2 };
+      lEl3 = { x: 5.5, y: -5.6, z: shZ - 3.2 };
+      lHd3 = { x: 10.5, y: -4.2, z: shZ - 3.4 };
+      rEl3 = { x: 5.5, y: 5.6, z: shZ - 3.2 };
+      rHd3 = { x: 10.5, y: 4.2, z: shZ - 3.4 };
     } else if (this.usingBackupPistol && !this._zsCarryingCrate && f < 0.35) {
-      rEl3 = { x: 5.0, y: 4.5, z: shZ - 2.2 };
-      rHd3 = { x: 10.6, y: 1.8, z: shZ - 1.4 };
-      lEl3 = { x: 3.6, y: -5.4, z: shZ - 3.2 };
-      lHd3 = { x: 7.8, y: -1.6, z: shZ - 2.2 };
+      rEl3 = { x: 4.5, y: 4.2, z: shZ - 1.8 };
+      rHd3 = { x: 9.8, y: 1.8, z: shZ - 1.2 };
+      lEl3 = { x: 3.2, y: -4.8, z: shZ - 2.8 };
+      lHd3 = { x: 7.2, y: -1.4, z: shZ - 2.0 };
     }
 
-    const rifleDropY = d > 0 ? 11.5 : -11.5;
-    const butt3 = { x: lerp(1.5, 2.6 + leanX + recoilShift, stand), y: lerp(rifleDropY, 2.6, stand), z: lerp(1.8, shZ - 2.2, stand) };
-    const fore3 = { x: lerp(12.5, 13.8 + leanX + this._aimRaise * 1.4 + recoilShift, stand), y: lerp(rifleDropY + d * 1.5, -1.2, stand), z: lerp(1.8, shZ - 2.0 + this._aimRaise * 0.8, stand) };
-    const muzzExtra = this.zsRank === 'SNIPER' ? 5.2 : 0;
-    const muzz3 = { x: lerp(20.0, 21.8 + muzzExtra + leanX + this._aimRaise * 1.8 + recoilShift, stand), y: lerp(rifleDropY + d * 2.4, -3.2, stand), z: lerp(1.8, shZ - 1.8 + this._aimRaise * 1.1, stand) };
+    const rifleDropY = d > 0 ? 10.5 : -10.5;
+    const butt3 = { x: lerp(1.2, 2.4 + leanX + recoilShift, stand), y: lerp(rifleDropY, 2.8, stand), z: lerp(1.4, shZ - 1.8, stand) };
+    const fore3 = { x: lerp(11.5, 12.6 + leanX + this._aimRaise * 1.2 + recoilShift, stand), y: lerp(rifleDropY + d * 1.4, 0.2, stand), z: lerp(1.4, shZ - 1.4 + this._aimRaise * 0.6, stand) };
+    const muzzExtra = this.zsRank === 'SNIPER' ? 4.8 : 0;
+    const muzz3 = { x: lerp(18.5, 20.6 + muzzExtra + leanX + this._aimRaise * 1.4 + recoilShift, stand), y: lerp(rifleDropY + d * 2.2, -1.6, stand), z: lerp(1.4, shZ - 1.1 + this._aimRaise * 0.8, stand) };
 
-    const head3 = { x: lerp(8.5, 0.8 + leanX - hitPulse * 1.1, stand), y: lerp(d * 0.6, 0, stand), z: headZ };
+    const head3 = { x: lerp(8.0, 0.5 + leanX - hitPulse * 0.9, stand), y: lerp(d * 0.5, 0, stand), z: headZ };
 
-    // Project 3D points to 2D
-    const pPelvis = proj(-0.6 + leanX * 0.25, 0, hipZ);
-    const pChest = proj(0.5 + leanX, 0, shZ - 1.2);
-    const pNeck = proj(0.8 + leanX, 0, shZ + 1.2);
+    // Project 3D points
+    const pPelvis = proj(-0.5 + leanX * 0.2, 0, hipZ - 1.6);
+    const pWaistL = proj(-0.4 + leanX * 0.3, -3.6, waistZ);
+    const pWaistR = proj(-0.4 + leanX * 0.3, 3.6, waistZ);
+    const pHemL = proj(-0.8 + leanX * 0.2, -4.6, hipZ - 2.0);
+    const pHemR = proj(-0.8 + leanX * 0.2, 4.6, hipZ - 2.0);
+    const pNeck = proj(0.5 + leanX, 0, shZ + 1.0);
     const pHead = proj(head3.x, head3.y, head3.z);
-    const pPack = proj(-3.8 + leanX * 0.6, 0, shZ - 2.8);
+    const pPack = proj(-3.2 + leanX * 0.4, 1.4, waistZ + 1.4);
 
     const pLHip = proj(lHip3.x, lHip3.y, lHip3.z);
     const pLKnee = proj(lKnee3.x, lKnee3.y, lKnee3.z);
@@ -3156,20 +3162,21 @@ export class GermanSoldier {
     const pFore = proj(fore3.x, fore3.y, fore3.z);
     const pMuzz = proj(muzz3.x, muzz3.y, muzz3.z);
 
-    const pantColor = isTanker ? (isSoviet ? '#2b3027' : '#1b1d21') : (isSoviet ? '#555237' : '#434d3e');
-    const sleeveLight = isTanker ? (isSoviet ? '#3f4539' : '#292c32') : (isSoviet ? '#7d7851' : '#616f5b');
-    const sleeveDark = isTanker ? (isSoviet ? '#262a22' : '#16181c') : (isSoviet ? '#555136' : '#404a3c');
+    const pantColor = isTanker ? (isSoviet ? '#2e3329' : '#1d1f23') : (isSoviet ? '#645f40' : '#4a5544');
+    const sleeveLight = isTanker ? (isSoviet ? '#43493c' : '#2a2d33') : (isSoviet ? '#8b835a' : '#65735f');
+    const sleeveDark = isTanker ? (isSoviet ? '#2a2e25' : '#191b1f') : (isSoviet ? '#5e583b' : '#444e40');
     const coatLight = this.zsRank === 'SNIPER'
-      ? '#435240'
-      : (this.zsUnitType === 'DP27' ? '#56624f' : (isTanker ? (isSoviet ? '#43493c' : '#2b2e33') : (isSoviet ? '#857f57' : '#65735f')));
+      ? '#495845'
+      : (this.zsUnitType === 'DP27' ? '#5c6854' : (isTanker ? (isSoviet ? '#464c3e' : '#2d3036') : (isSoviet ? '#91895f' : '#6b7964')));
     const coatDark = this.zsRank === 'SNIPER'
-      ? '#263024'
-      : (this.zsUnitType === 'DP27' ? '#31392d' : (isTanker ? (isSoviet ? '#242820' : '#14161a') : (isSoviet ? '#4b472f' : '#384234')));
+      ? '#2b3628'
+      : (this.zsUnitType === 'DP27' ? '#363f31' : (isTanker ? (isSoviet ? '#282c23' : '#17191d') : (isSoviet ? '#544e34' : '#3d4739')));
+    const inkEdge = 'rgba(26, 22, 18, 0.56)';
 
-    const drawCapsule = (a, b, w, fill, stroke = 'rgba(18, 22, 16, 0.7)') => {
+    const drawLimb = (a, b, w, fill) => {
       ctx.lineCap = 'round';
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = w + 1.2;
+      ctx.strokeStyle = inkEdge;
+      ctx.lineWidth = w + 0.7;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -3183,97 +3190,92 @@ export class GermanSoldier {
     };
 
     const drawLeg3D = (hip, knee, foot) => {
-      drawCapsule(hip, knee, 3.6, pantColor);
-      drawCapsule(knee, foot, 3.0, '#221e1a'); // boot shaft
-      ctx.fillStyle = '#181512';
+      drawLimb(hip, knee, 3.1, pantColor);
+      drawLimb(knee, foot, 2.3, '#28231e'); // dark leather boot shaft
+      ctx.fillStyle = '#1b1814';
       ctx.beginPath();
-      ctx.ellipse(foot.x + cos * 1.1, foot.y + sin * 0.9, 2.3, 1.7, bodyRot, 0, Math.PI * 2);
+      ctx.ellipse(foot.x + cos * 1.1, foot.y + sin * 0.75, 2.0, 1.35, bodyRot * 0.35, 0, Math.PI * 2);
       ctx.fill();
     };
 
     const drawArm3D = (sh, el, hd) => {
-      drawCapsule(sh, el, 3.2, sleeveLight);
-      drawCapsule(el, hd, 2.8, sleeveDark);
+      drawLimb(sh, el, 2.7, sleeveLight);
+      drawLimb(el, hd, 2.3, sleeveDark);
       ctx.fillStyle = '#c89b79';
       ctx.beginPath();
-      ctx.arc(hd.x, hd.y, 1.65, 0, Math.PI * 2);
+      ctx.arc(hd.x, hd.y, 1.35, 0, Math.PI * 2);
       ctx.fill();
     };
 
     const drawTorso3D = () => {
-      // Greatcoat skirt / volumetric torso cylinder from pelvis to shoulders
-      const tGrad = ctx.createLinearGradient(pChest.x - 6, pChest.y - 6, pPelvis.x + 6, pPelvis.y + 6);
+      // Flared WWII Greatcoat (wide shoulders -> cinched belt waist -> flared hem skirt)
+      const tGrad = ctx.createLinearGradient(pNeck.x - 5, pNeck.y - 5, pPelvis.x + 5, pPelvis.y + 5);
       tGrad.addColorStop(0, coatLight);
+      tGrad.addColorStop(0.55, sleeveLight);
       tGrad.addColorStop(1, coatDark);
       ctx.fillStyle = tGrad;
-      ctx.strokeStyle = 'rgba(18, 22, 16, 0.72)';
-      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = inkEdge;
+      ctx.lineWidth = 0.65;
       ctx.beginPath();
       ctx.moveTo(pLSh.x, pLSh.y);
       ctx.lineTo(pRSh.x, pRSh.y);
-      ctx.lineTo(pRHip.x + (pRHip.x - pPelvis.x) * 0.25, pRHip.y + 2.2 * stand);
-      ctx.lineTo(pLHip.x + (pLHip.x - pPelvis.x) * 0.25, pLHip.y + 2.2 * stand);
+      ctx.lineTo(pWaistR.x, pWaistR.y);
+      ctx.lineTo(pHemR.x, pHemR.y);
+      ctx.quadraticCurveTo(pPelvis.x, pPelvis.y + 1.2, pHemL.x, pHemL.y);
+      ctx.lineTo(pWaistL.x, pWaistL.y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Leather belt & ammo pouch
-      if (!isTanker && f < 0.5) {
-        const beltL = { x: lerp(pLSh.x, pLHip.x, 0.62), y: lerp(pLSh.y, pLHip.y, 0.62) };
-        const beltR = { x: lerp(pRSh.x, pRHip.x, 0.62), y: lerp(pRSh.y, pRHip.y, 0.62) };
-        drawCapsule(beltL, beltR, 1.6, '#3d2a1c', 'rgba(20, 14, 10, 0.7)');
-      }
+      // Subtle vertical greatcoat fold lines
+      ctx.strokeStyle = 'rgba(32, 28, 20, 0.32)';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(lerp(pLSh.x, pRSh.x, 0.35), lerp(pLSh.y, pRSh.y, 0.35) + 1);
+      ctx.lineTo(lerp(pHemL.x, pHemR.x, 0.35), lerp(pHemL.y, pHemR.y, 0.35));
+      ctx.moveTo(lerp(pLSh.x, pRSh.x, 0.68), lerp(pLSh.y, pRSh.y, 0.68) + 1);
+      ctx.lineTo(lerp(pHemL.x, pHemR.x, 0.68), lerp(pHemL.y, pHemR.y, 0.68));
+      ctx.stroke();
 
-      // Snow dusting on shoulders
-      if (f < 0.4) {
-        ctx.fillStyle = 'rgba(236, 244, 252, 0.32)';
+      // Leather waist belt + diagonal cross-strap + hip pouch (matches reference soldier)
+      if (!isTanker && f < 0.5) {
+        drawLimb(pWaistL, pWaistR, 1.2, '#3d2a1c');
+        drawLimb(pLSh, pWaistR, 0.9, '#463222');
+        ctx.fillStyle = '#382618';
         ctx.beginPath();
-        ctx.ellipse(pLSh.x, pLSh.y - 0.5, 2.2, 1.2, 0, 0, Math.PI * 2);
-        ctx.ellipse(pRSh.x, pRSh.y - 0.5, 2.2, 1.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(pPack.x, pPack.y, 2.4, 1.9, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-    };
-
-    const drawPack3D = () => {
-      if (isTanker || f > 0.6) return;
-      ctx.fillStyle = '#5c553c';
-      ctx.strokeStyle = 'rgba(24, 22, 16, 0.75)';
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.ellipse(pPack.x, pPack.y, 3.4, 2.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
     };
 
     const drawWeapon3D = () => {
       if (this._zsCarryingCrate && f < 0.2) return;
       if (this._rifle.active && f > 0.35) return;
       if (this.usingBackupPistol && !this._zsCarryingCrate && f <= 0.35) {
-        drawCapsule(pRHd, { x: pRHd.x + cos * 5.2, y: pRHd.y + sin * 4.2 }, 1.9, '#2b3036');
+        drawLimb(pRHd, { x: pRHd.x + cos * 4.5, y: pRHd.y + sin * 3.5 }, 1.4, '#2b3036');
         return;
       }
-      // Wooden rifle stock + dark steel barrel
-      const pMid = { x: lerp(pButt.x, pFore.x, 0.82), y: lerp(pButt.y, pFore.y, 0.82) };
-      drawCapsule(pButt, pMid, 2.4, '#6b4426', 'rgba(22, 14, 8, 0.8)');
-      drawCapsule(pMid, pMuzz, 1.5, '#252a30', 'rgba(12, 14, 18, 0.85)');
+      // Slender, tapered rifle stock & dark steel barrel
+      const pMid = { x: lerp(pButt.x, pFore.x, 0.85), y: lerp(pButt.y, pFore.y, 0.85) };
+      drawLimb(pButt, pMid, 1.45, '#6e4526');
+      drawLimb(pMid, pMuzz, 0.9, '#252a30');
 
-      // DP-27 pan magazine / PPSh drum magazine
       if (this.weaponId === 'DP_27' || this.zsUnitType === 'DP27') {
         ctx.fillStyle = '#2c333a';
-        ctx.strokeStyle = '#121518';
-        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = inkEdge;
+        ctx.lineWidth = 0.5;
         ctx.beginPath();
-        ctx.ellipse(pMid.x, pMid.y - 1.6, 3.0, 2.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(pMid.x, pMid.y - 1.3, 2.6, 1.8, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else if (this.weaponId === 'PPSH_41' || this.zsUnitType === 'PPSH') {
         ctx.fillStyle = '#24292e';
         ctx.beginPath();
-        ctx.arc(pMid.x, pMid.y + 1.5, 2.0, 0, Math.PI * 2);
+        ctx.arc(pMid.x, pMid.y + 1.2, 1.6, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 3D Warm Muzzle Flash when firing!
+      // Crisp 3D volumetric muzzle flash cone
       if (this.alive && this._recoilKick > 0.32 && f < 0.25) {
         const flAlpha = Math.min(1, this._recoilKick);
         const dirX = pMuzz.x - pFore.x;
@@ -3283,71 +3285,78 @@ export class GermanSoldier {
         const uy = dirY / dLen;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const tipX = pMuzz.x + ux * 9.5;
-        const tipY = pMuzz.y + uy * 9.5;
-        const flGrad = ctx.createRadialGradient(pMuzz.x + ux * 2, pMuzz.y + uy * 2, 1, pMuzz.x + ux * 4, pMuzz.y + uy * 4, 11);
-        flGrad.addColorStop(0, `rgba(255, 252, 220, ${flAlpha.toFixed(2)})`);
-        flGrad.addColorStop(0.45, `rgba(255, 168, 56, ${(flAlpha * 0.78).toFixed(2)})`);
+        const tipX = pMuzz.x + ux * 10.5;
+        const tipY = pMuzz.y + uy * 10.5;
+        const flGrad = ctx.createRadialGradient(pMuzz.x + ux * 2, pMuzz.y + uy * 2, 0.8, pMuzz.x + ux * 4, pMuzz.y + uy * 4, 10.5);
+        flGrad.addColorStop(0, `rgba(255, 252, 224, ${flAlpha.toFixed(2)})`);
+        flGrad.addColorStop(0.42, `rgba(255, 174, 64, ${(flAlpha * 0.80).toFixed(2)})`);
         flGrad.addColorStop(1, 'rgba(255, 90, 20, 0)');
         ctx.fillStyle = flGrad;
         ctx.beginPath();
-        ctx.moveTo(pMuzz.x - uy * 2.6, pMuzz.y + ux * 2.6);
+        ctx.moveTo(pMuzz.x - uy * 2.2, pMuzz.y + ux * 2.2);
         ctx.lineTo(tipX, tipY);
-        ctx.lineTo(pMuzz.x + uy * 2.6, pMuzz.y - ux * 2.6);
+        ctx.lineTo(pMuzz.x + uy * 2.2, pMuzz.y - ux * 2.2);
         ctx.closePath();
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(pMuzz.x + ux * 3, pMuzz.y + uy * 3, 7.5, 0, Math.PI * 2);
+        ctx.arc(pMuzz.x + ux * 2.8, pMuzz.y + uy * 2.8, 6.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     };
 
     const drawHead3D = () => {
-      // Face / neck sphere
-      ctx.fillStyle = '#c89b79';
+      // Warm skin neck/jaw beneath helmet rim
+      ctx.fillStyle = '#cca07e';
       ctx.beginPath();
-      ctx.arc(pNeck.x, pNeck.y, 2.6, 0, Math.PI * 2);
+      ctx.arc(pNeck.x, pNeck.y - 0.5, 2.3, 0, Math.PI * 2);
       ctx.fill();
-      // 3D Domed Helmet
-      const hGrad = ctx.createRadialGradient(pHead.x - 1.4, pHead.y - 1.6, 0.8, pHead.x, pHead.y, 5.4);
+
+      // 3D Domed Helmet with subtle crown crease & thin rim
+      const hGrad = ctx.createRadialGradient(pHead.x - 1.2, pHead.y - 1.4, 0.6, pHead.x, pHead.y, 4.6);
       if (isTanker) {
-        hGrad.addColorStop(0, isSoviet ? '#40453a' : '#2a2d33');
-        hGrad.addColorStop(1, '#141612');
+        hGrad.addColorStop(0, isSoviet ? '#43483c' : '#2c2f36');
+        hGrad.addColorStop(1, '#161814');
       } else if (isSoviet) {
-        hGrad.addColorStop(0, '#6a784e');
-        hGrad.addColorStop(0.6, '#485233');
-        hGrad.addColorStop(1, '#262c1a');
+        hGrad.addColorStop(0, '#727e54');
+        hGrad.addColorStop(0.58, '#535d3b');
+        hGrad.addColorStop(1, '#2b321d');
       } else {
-        hGrad.addColorStop(0, '#4f584d');
-        hGrad.addColorStop(1, '#212620');
+        hGrad.addColorStop(0, '#555e52');
+        hGrad.addColorStop(1, '#252a24');
       }
       ctx.fillStyle = hGrad;
-      ctx.strokeStyle = 'rgba(18, 22, 16, 0.78)';
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = inkEdge;
+      ctx.lineWidth = 0.65;
       ctx.beginPath();
-      ctx.ellipse(pHead.x, pHead.y, 4.9, 4.3, 0, 0, Math.PI * 2);
+      ctx.ellipse(pHead.x, pHead.y, 4.2, 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Sniper winter camonet or Veteran snow-dusted helmet
+      // Helmet center seam / crown highlight
+      ctx.strokeStyle = 'rgba(230, 238, 222, 0.25)';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.arc(pHead.x, pHead.y - 0.3, 2.6, -2.4, -0.7);
+      ctx.stroke();
+
       if (this.zsRank === 'SNIPER' && f < 0.35) {
         ctx.fillStyle = 'rgba(232, 240, 248, 0.86)';
         ctx.beginPath();
-        ctx.ellipse(pHead.x, pHead.y - 0.3, 4.7, 3.9, 0, 0, Math.PI * 2);
+        ctx.ellipse(pHead.x, pHead.y - 0.3, 4.0, 3.3, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#3b473e';
-        ctx.lineWidth = 0.75;
+        ctx.lineWidth = 0.65;
         ctx.beginPath();
-        ctx.moveTo(pHead.x - 3.5, pHead.y - 2);
-        ctx.lineTo(pHead.x + 3.5, pHead.y + 1.5);
-        ctx.moveTo(pHead.x + 3.5, pHead.y - 2);
-        ctx.lineTo(pHead.x - 3.5, pHead.y + 1.5);
+        ctx.moveTo(pHead.x - 3.0, pHead.y - 1.6);
+        ctx.lineTo(pHead.x + 3.0, pHead.y + 1.3);
+        ctx.moveTo(pHead.x + 3.0, pHead.y - 1.6);
+        ctx.lineTo(pHead.x - 3.0, pHead.y + 1.3);
         ctx.stroke();
       } else if ((this.snowLevel > 0 || this.zsRank === 'VETERAN') && f < 0.35) {
-        ctx.fillStyle = 'rgba(244, 249, 255, 0.78)';
+        ctx.fillStyle = 'rgba(244, 249, 255, 0.76)';
         ctx.beginPath();
-        ctx.ellipse(pHead.x - 0.4, pHead.y - 0.8, 3.8, 2.7, 0, 0, Math.PI * 2);
+        ctx.ellipse(pHead.x - 0.3, pHead.y - 0.7, 3.2, 2.3, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     };
@@ -3356,12 +3365,11 @@ export class GermanSoldier {
     const parts = [
       { d: (pLHip.y + pLFoot.y) * 0.5, fn: () => drawLeg3D(pLHip, pLKnee, pLFoot) },
       { d: (pRHip.y + pRFoot.y) * 0.5, fn: () => drawLeg3D(pRHip, pRKnee, pRFoot) },
-      { d: pPack.y - 0.5, fn: drawPack3D },
-      { d: (pChest.y + pPelvis.y) * 0.5, fn: drawTorso3D },
+      { d: (pNeck.y + pPelvis.y) * 0.5, fn: drawTorso3D },
       { d: (pLSh.y + pLHd.y) * 0.5, fn: () => drawArm3D(pLSh, pLEl, pLHd) },
       { d: (pRSh.y + pRHd.y) * 0.5, fn: () => drawArm3D(pRSh, pREl, pRHd) },
-      { d: Math.max(pButt.y, pFore.y, pMuzz.y) + 0.3, fn: drawWeapon3D },
-      { d: pHead.y + 1.2, fn: drawHead3D },
+      { d: Math.max(pButt.y, pFore.y, pMuzz.y) + 0.35, fn: drawWeapon3D },
+      { d: pHead.y + 1.4, fn: drawHead3D },
     ];
     parts.sort((a, b) => a.d - b.d);
     for (let i = 0; i < parts.length; i++) {
