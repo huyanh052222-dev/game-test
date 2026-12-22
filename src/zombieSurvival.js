@@ -60,7 +60,7 @@ export const FORWARD_DROP_OFFSET_M = 50; // ~50m beyond 15m deploy boundary (~65
 export const FORWARD_DROP_MIN_PX = DEPLOY_RADIUS_PX + 45 * ZS_PX_PER_METER;
 export const FORWARD_DROP_MAX_PX = DEPLOY_RADIUS_PX + 55 * ZS_PX_PER_METER;
 export const AIR_SUPPORT_UNLOCK_WAVE = 5;
-export const AIR_SUPPORT_COOLDOWN_SEC = 15.0;
+export const AIR_SUPPORT_COOLDOWN_SEC = 22.0;
 export const AIR_SUPPORT_TWIN_OFFSET_M = 5;
 export const AIR_SUPPORT_TWIN_OFFSET_PX = AIR_SUPPORT_TWIN_OFFSET_M * ZS_PX_PER_METER; // 70px (±35px)
 export const AIR_SUPPORT_TOTAL_ROUNDS = 50;
@@ -68,7 +68,7 @@ export const AIR_SUPPORT_MIN_DRAG_PX = 22;
 export const ARTILLERY_UPGRADE_COST = 1000;
 export const ARTILLERY_UPGRADE_UNLOCK_WAVE = 5;
 export const KATYUSHA_UNLOCK_WAVE = 5;
-export const KATYUSHA_COOLDOWN_SEC = 15.0;
+export const KATYUSHA_COOLDOWN_SEC = 20.0;
 export const KATYUSHA_TOTAL_ROCKETS = 20;
 export const KATYUSHA_MIN_DRAG_PX = 22;
 export const KATYUSHA_ROCKET_POOL_SIZE = 40;
@@ -349,7 +349,7 @@ export const ZS_COSTS = {
   ZOMBIE_KILL: 2,
   ZOMBIE_HELMET_KILL: 10,
   ZOMBIE_ELITE_KILL: 50,
-  ZOMBIE_ENHANCED_HEAVY_KILL: 100,
+  ZOMBIE_ENHANCED_HEAVY_KILL: 50,
   REGULAR_SOLDIER: 4,
   PPSH_SOLDIER: 16,
   FOXHOLE: 5,
@@ -477,6 +477,126 @@ export class ZombiePool {
     this.grid = new Map();
     this.killsTotal = 0;
     this.waveKills = 0;
+    this._spriteCache = new Map();
+  }
+
+  _getWeatheredSprite(key) {
+    if (this._spriteCache.has(key)) return this._spriteCache.get(key);
+    if (typeof document === 'undefined') {
+      this._spriteCache.set(key, null);
+      return null;
+    }
+    const size = 48;
+    const c = document.createElement('canvas');
+    c.width = size * 2;
+    c.height = size * 2;
+    const g = c.getContext('2d');
+    if (!g) {
+      this._spriteCache.set(key, null);
+      return null;
+    }
+    g.scale(2, 2);
+    g.translate(size * 0.5, size * 0.5);
+
+    const isHeavy = key.startsWith('ENHANCED_HEAVY');
+    const isElite = isHeavy || key.startsWith('ELITE');
+    const isEnhHelmet = key === 'ENHANCED_HELMET';
+    const isExplosive = key === 'EXPLOSIVE';
+    const hasHelmet = !key.endsWith('_NOHELMET') && key !== 'REGULAR' && !isExplosive;
+
+    // 1. Soft multi-layer ambient occlusion contact shadow
+    const shGrad = g.createRadialGradient(-1, 1.5, 2, -1, 1.5, isHeavy ? 15 : 12.5);
+    shGrad.addColorStop(0, 'rgba(8, 12, 16, 0.45)');
+    shGrad.addColorStop(0.65, 'rgba(12, 16, 22, 0.22)');
+    shGrad.addColorStop(1, 'rgba(12, 16, 22, 0)');
+    g.fillStyle = shGrad;
+    g.beginPath();
+    g.arc(-1, 1.5, isHeavy ? 15 : 12.5, 0, Math.PI * 2);
+    g.fill();
+
+    // 2. Weathered coat / armor torso with directional shading & fabric folds
+    const w = isElite ? 13.6 : 10.6;
+    const h = isElite ? 20.4 : 16.4;
+    const torsoGrad = g.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    if (isHeavy) {
+      torsoGrad.addColorStop(0, '#4c346b');
+      torsoGrad.addColorStop(0.5, '#3b2854');
+      torsoGrad.addColorStop(1, '#261838');
+    } else if (isElite) {
+      torsoGrad.addColorStop(0, '#4b555e');
+      torsoGrad.addColorStop(0.5, '#384047');
+      torsoGrad.addColorStop(1, '#23282e');
+    } else if (isExplosive) {
+      torsoGrad.addColorStop(0, '#43b82a');
+      torsoGrad.addColorStop(1, '#226b14');
+    } else if (isEnhHelmet) {
+      torsoGrad.addColorStop(0, '#5a506e');
+      torsoGrad.addColorStop(1, '#362e45');
+    } else {
+      torsoGrad.addColorStop(0, '#626e5c');
+      torsoGrad.addColorStop(0.5, '#4e5949');
+      torsoGrad.addColorStop(1, '#363f33');
+    }
+    g.fillStyle = torsoGrad;
+    g.beginPath();
+    g.roundRect?.(-w * 0.5, -h * 0.5, w, h, 2.5) ?? g.rect(-w * 0.5, -h * 0.5, w, h);
+    g.fill();
+
+    // Subtle fabric fold / armor plate seams & snow dusting on shoulders
+    g.strokeStyle = isHeavy ? 'rgba(192, 132, 252, 0.55)' : 'rgba(22, 26, 22, 0.55)';
+    g.lineWidth = 0.9;
+    g.beginPath();
+    g.moveTo(-2.2, -h * 0.42);
+    g.lineTo(-1.0, h * 0.42);
+    g.moveTo(1.5, -h * 0.35);
+    g.lineTo(2.4, h * 0.38);
+    g.stroke();
+
+    // Frost/snow dusting on shoulders
+    g.fillStyle = isExplosive ? 'rgba(148, 255, 110, 0.28)' : 'rgba(232, 242, 252, 0.32)';
+    g.beginPath();
+    g.ellipse(-1.2, -h * 0.36, 3.6, 1.8, 0.2, 0, Math.PI * 2);
+    g.ellipse(-1.2, h * 0.36, 3.4, 1.7, -0.2, 0, Math.PI * 2);
+    g.fill();
+
+    // 3. Head / Weathered Steel Helmet with specular rim & snow flecks
+    if (hasHelmet) {
+      const hGrad = g.createRadialGradient(0.8, -1.2, 0.8, 1.8, 0, isElite ? 6.4 : 5.5);
+      if (isHeavy) {
+        hGrad.addColorStop(0, '#6a4794');
+        hGrad.addColorStop(0.65, '#35224d');
+        hGrad.addColorStop(1, '#1d112b');
+      } else if (isEnhHelmet) {
+        hGrad.addColorStop(0, '#724c9e');
+        hGrad.addColorStop(0.7, '#422a5c');
+        hGrad.addColorStop(1, '#231633');
+      } else {
+        hGrad.addColorStop(0, '#4f574d');
+        hGrad.addColorStop(0.7, '#2d322c');
+        hGrad.addColorStop(1, '#181b18');
+      }
+      g.fillStyle = hGrad;
+      g.beginPath();
+      g.ellipse(1.8, 0, isElite ? 6.4 : 5.5, isElite ? 5.8 : 5.1, 0, 0, Math.PI * 2);
+      g.fill();
+      // Worn metal scratch + frost fleck on helmet dome
+      g.strokeStyle = isHeavy || isEnhHelmet ? 'rgba(220, 185, 255, 0.65)' : 'rgba(218, 228, 236, 0.52)';
+      g.lineWidth = 0.85;
+      g.beginPath();
+      g.arc(1.2, -0.8, 3.4, -2.3, -0.7);
+      g.stroke();
+    } else {
+      const skinGrad = g.createRadialGradient(1.2, -1, 0.6, 2, 0, 4.9);
+      skinGrad.addColorStop(0, isExplosive ? '#8cff66' : '#96a686');
+      skinGrad.addColorStop(1, isExplosive ? '#2f821b' : '#57634c');
+      g.fillStyle = skinGrad;
+      g.beginPath();
+      g.arc(2.0, 0, 4.8, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    this._spriteCache.set(key, c);
+    return c;
   }
 
   _damageZombie(z, dmg, particles, hitX, hitY, angle, kind = 'mg', meta = null) {
@@ -494,14 +614,21 @@ export class ZombiePool {
     const isGunshot = (kind === 'mg' || kind === 'rifle') && dmg < 900;
     const isPpsh = meta?.ammoId === 'SMG_762_25';
     const isPistol = Boolean(meta?.isPistol || meta?.ammoId === 'PISTOL_762');
-    const isSniper = Boolean(meta?.isSniper) && !isPpsh && !isPistol;
+    const isDp27 = meta?.weaponId === 'DP_27';
+    const isSniper = Boolean(meta?.isSniper) && !isPpsh && !isPistol && !isDp27;
 
     if (meta?.isAirSupport) {
-      // Air Support 50-round strafe: instant-kill on hit (bypasses hit-count & armor durability)
+      // Air Support 50-round strafe: instant-kill vs normal/elite; 45 armorPool vs Enhanced Heavy (2 hits to kill)
       z.lastHitOutcome = 'AIR_SUPPORT';
-      z.armorPool = 0;
-      z.hp = 0;
-      particles?.spawnBloodSplatter?.(hx, hy, angle, 5);
+      if (z.isEnhancedHeavy) {
+        z.armorPool = Math.max(0, z.armorPool - 45);
+        z.hp = z.armorPool <= 0 ? 0 : Math.min(z.hp, Math.ceil((z.armorPool / ENHANCED_HEAVY_POOL_MAX) * z.maxHp));
+        particles?.spawnSpark?.(hx, hy, angle, 3);
+      } else {
+        z.armorPool = 0;
+        z.hp = 0;
+        particles?.spawnBloodSplatter?.(hx, hy, angle, 5);
+      }
     } else if (isGunshot && z.isEliteArmored) {
       // ELITE ARMORED ZOMBIE / ENHANCED HEAVY ARMORED ZOMBIE:
       // - Enhanced Heavy: 0% headshot (immune to all headshots), 90 armorPool (45 Rifle / 90 PPSh / 15 Sniper hits)
@@ -552,8 +679,9 @@ export class ZombiePool {
         z.hp = 0;
       }
     } else if (isGunshot && isPpsh) {
-      if (z.isEnhancedHelmet) {
-        // Enhanced Helmeted Zombie has 2x HP of normal helmeted zombie (2 PPSh-41 hits)
+      const longRangePpsh = meta?.distanceMeters !== undefined && meta.distanceMeters > 95;
+      if (z.isEnhancedHelmet || longRangePpsh) {
+        // Enhanced Helmeted Zombie or long-range PPSh (>95m): 2 PPSh-41 hits
         z.lastHitOutcome = 'NORMAL';
         z.normalHits += 1;
         particles?.spawnBloodSplatter?.(hx, hy, angle, 2);
@@ -561,7 +689,7 @@ export class ZombiePool {
           z.hp = 0;
         }
       } else {
-        // PPSh-41 balancing in Christmas Zombie Survival: 1 bullet kills regular/helmeted/explosive zombie
+        // PPSh-41 close/mid-range (<95m): 1 bullet kills regular/helmeted/explosive zombie
         z.lastHitOutcome = 'PPSH_KILL';
         z.hp = 0;
         particles?.spawnBloodSplatter?.(hx, hy, angle, 4);
@@ -589,9 +717,9 @@ export class ZombiePool {
         }
         particles?.spawnBloodSplatter?.(hx, hy, angle, 3);
       } else {
-        // Normal Hit: Sniper deals 2x hits worth of damage; Enhanced Helmeted requires 6 normal hits (vs 3)
+        // Normal Hit: Sniper & DP-27 deal 2x hits worth of damage; Enhanced Helmeted requires 6 normal hits (vs 3)
         z.lastHitOutcome = 'NORMAL';
-        z.normalHits += isSniper ? 2 : 1;
+        z.normalHits += (isSniper || isDp27) ? 2 : 1;
         particles?.spawnBloodSplatter?.(hx, hy, angle, 2);
         const reqNormalHits = z.isEnhancedHelmet ? 6 : 3;
         if (z.normalHits >= reqNormalHits) {
@@ -1035,7 +1163,19 @@ export class ZombiePool {
       ctx.rotate(z.angle);
 
       if (useLowLod) {
-        if (z.isEnhancedHeavy) {
+        const spriteKey = z.isEnhancedHeavy
+          ? 'ENHANCED_HEAVY'
+          : (z.isEliteArmored
+              ? (z.hasHelmet ? 'ELITE' : 'ELITE_NOHELMET')
+              : (z.isExplosive
+                  ? 'EXPLOSIVE'
+                  : (z.isEnhancedHelmet ? 'ENHANCED_HELMET' : (z.hasHelmet ? 'HELMET' : 'REGULAR'))));
+        const spr = this._getWeatheredSprite(spriteKey);
+        if (spr && typeof ctx.drawImage === 'function') {
+          const sScale = z.isEnhancedHeavy ? 1.38 : (z.isExplosive ? 0.74 : 1.0);
+          if (sScale !== 1.0) ctx.scale(sScale, sScale);
+          ctx.drawImage(spr, -24, -24, 48, 48);
+        } else if (z.isEnhancedHeavy) {
           ctx.scale(1.38, 1.38);
           ctx.fillStyle = '#3b2854';
           ctx.strokeStyle = '#c084fc';
@@ -1417,6 +1557,8 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.activeFlashGlows = [];
+    this._flashGlowCanvas = null;
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
     this.wave10Subwave = 0;
@@ -1516,6 +1658,7 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.activeFlashGlows = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
     this.wave10Subwave = 0;
@@ -2191,6 +2334,30 @@ export class ZombieSurvivalManager {
       this.discoveryQueue.push(entry);
     }
     return true;
+  }
+
+  _spawnFlashGlow(x, y, radius = 120, life = 0.34) {
+    if (this.activeFlashGlows.length >= 24) this.activeFlashGlows.shift();
+    this.activeFlashGlows.push({ x, y, radius, life, maxLife: life });
+  }
+
+  _getFlashGlowCanvas() {
+    if (this._flashGlowCanvas) return this._flashGlowCanvas;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const g = c.getContext('2d');
+    if (g) {
+      const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(255, 224, 150, 0.92)');
+      grad.addColorStop(0.35, 'rgba(255, 138, 48, 0.52)');
+      grad.addColorStop(1, 'rgba(255, 92, 24, 0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+    }
+    this._flashGlowCanvas = c;
+    return c;
   }
 
   _notify(msg, dur = 2.6) {
@@ -3107,6 +3274,7 @@ export class ZombieSurvivalManager {
             z.takeDamage(dmg, null, z.x, z.y, r.angle, 'he', { projectileId: r.projId });
           }
           this._stampGroundMark('ARTILLERY', r.targetX, r.targetY, r.angle);
+          this._spawnFlashGlow(r.targetX, r.targetY, 115, 0.32);
           particles?.spawnSoilExplosion?.(r.targetX, r.targetY, 0.9);
           particles?.spawnSmokeCloud?.(r.targetX, r.targetY, 10, 30, 2.8, 0.55, 185);
           if (salvo.soundTick <= 0) {
@@ -3813,6 +3981,13 @@ export class ZombieSurvivalManager {
         this.acidPools.splice(i, 1);
       }
     }
+    for (let i = this.activeFlashGlows.length - 1; i >= 0; i--) {
+      const fg = this.activeFlashGlows[i];
+      fg.life -= dt;
+      if (fg.life <= 0) {
+        this.activeFlashGlows.splice(i, 1);
+      }
+    }
     if (this.activeDiscoveryPopup) {
       this.activeDiscoveryPopup.timer = Math.max(0, this.activeDiscoveryPopup.timer - dt);
       if (this.activeDiscoveryPopup.timer <= 0) {
@@ -3870,6 +4045,7 @@ export class ZombieSurvivalManager {
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - b.y, z.x - b.x), 'he');
         }
         this._stampGroundMark('ARTILLERY', b.x, b.y, 0);
+        this._spawnFlashGlow(b.x, b.y, 130, 0.38);
         particles?.spawnSoilExplosion?.(b.x, b.y, 1.15);
         particles?.spawnSmokeCloud?.(b.x, b.y, 16, 44, 3.8, 0.72, 54);
         camera?.addShake?.(5.5);
@@ -4189,54 +4365,96 @@ export class ZombieSurvivalManager {
       ctx.restore();
     }
 
-    // 3. Foxholes
+    // 3. Foxholes (weathered sandbag rim + snow dusting + deep AO pit)
     for (const fh of this.foxholes) {
       ctx.save();
       ctx.translate(fh.x, fh.y);
-      ctx.fillStyle = '#332d26';
+      ctx.fillStyle = 'rgba(12, 16, 22, 0.32)';
       ctx.beginPath();
-      ctx.arc(0, 0, fh.radius, 0, Math.PI * 2);
+      ctx.arc(2, 2.5, fh.radius + 3.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#6c6252';
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-      ctx.fillStyle = '#1b1814';
+      ctx.fillStyle = '#4c4134';
       ctx.beginPath();
-      ctx.arc(1.5, 1.5, fh.radius * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, 0, fh.radius + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7c705d';
+      ctx.lineWidth = 3.6;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(232, 242, 252, 0.52)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, fh.radius + 1.8, -Math.PI * 0.85, Math.PI * 0.15);
+      ctx.stroke();
+      ctx.fillStyle = '#181410';
+      ctx.beginPath();
+      ctx.arc(1.2, 1.2, fh.radius * 0.62, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 4. Dug Trenches
+    // 4. Dug Trenches (snow-dusted earth embankment + timber revetment + wooden duckboards)
     for (const tr of this.trenches) {
       if (tr.destroyed) continue;
+      const tdx = tr.x2 - tr.x1;
+      const tdy = tr.y2 - tr.y1;
+      const tLen = Math.hypot(tdx, tdy) || 1;
+      const tAng = Math.atan2(tdy, tdx);
       ctx.save();
       ctx.lineCap = 'round';
-      ctx.strokeStyle = '#5a5042';
-      ctx.lineWidth = tr.width + 8;
+      ctx.strokeStyle = 'rgba(16, 22, 28, 0.28)';
+      ctx.lineWidth = tr.width + 15;
+      ctx.beginPath();
+      ctx.moveTo(tr.x1 + 2, tr.y1 + 3);
+      ctx.lineTo(tr.x2 + 2, tr.y2 + 3);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5c5143';
+      ctx.lineWidth = tr.width + 9;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
       ctx.lineTo(tr.x2, tr.y2);
       ctx.stroke();
 
-      ctx.strokeStyle = '#201c17';
-      ctx.lineWidth = tr.width;
+      ctx.strokeStyle = '#382c20';
+      ctx.lineWidth = tr.width + 2.5;
       ctx.beginPath();
       ctx.moveTo(tr.x1, tr.y1);
       ctx.lineTo(tr.x2, tr.y2);
       ctx.stroke();
+
+      ctx.strokeStyle = '#1d1814';
+      ctx.lineWidth = tr.width - 2;
+      ctx.beginPath();
+      ctx.moveTo(tr.x1, tr.y1);
+      ctx.lineTo(tr.x2, tr.y2);
+      ctx.stroke();
+
+      ctx.translate(tr.x1, tr.y1);
+      ctx.rotate(tAng);
+      ctx.fillStyle = '#5e4b38';
+      const plankHalfW = (tr.width - 6) * 0.5;
+      for (let px = 6; px < tLen - 4; px += 9) {
+        ctx.fillRect(px - 2.2, -plankHalfW, 4.4, plankHalfW * 2);
+      }
       ctx.restore();
     }
 
-    // 5. Barbed Wire (drag-to-place continuous segments with fence stakes)
+    // 5. Barbed Wire (ground shadow + dual steel wires + frost highlights + timber stakes)
     for (const bw of this.barbedWires) {
       if (bw.destroyed) continue;
       ctx.save();
       ctx.translate(bw.x, bw.y);
       ctx.rotate(bw.angle);
       const half = bw.lengthPx * 0.5;
-      ctx.strokeStyle = '#9aa3a8';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(16, 22, 28, 0.25)';
+      ctx.lineWidth = 5.0;
+      ctx.beginPath();
+      ctx.moveTo(-half + 2, 2.5);
+      ctx.lineTo(half + 2, 2.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5b656c';
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
       ctx.moveTo(-half, -4);
       ctx.lineTo(half, -4);
@@ -4250,12 +4468,18 @@ export class ZombieSurvivalManager {
         ctx.lineTo(x, 5);
       }
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(218, 232, 244, 0.55)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-half, -4.4);
+      ctx.lineTo(half, -4.4);
+      ctx.stroke();
       // Wooden/steel anchor posts at segment endpoints and every ~70px
       ctx.fillStyle = '#4a3d31';
       for (let px = -half; px <= half + 0.5; px += Math.min(70, Math.max(24, bw.lengthPx))) {
         const clamped = Math.min(half, px);
         ctx.beginPath();
-        ctx.arc(clamped, 0, 2.3, 0, Math.PI * 2);
+        ctx.arc(clamped, 0, 2.5, 0, Math.PI * 2);
         ctx.fill();
         if (clamped >= half) break;
       }
@@ -4679,6 +4903,22 @@ export class ZombieSurvivalManager {
         }
       }
       ctx.restore();
+    }
+
+    // 7f. Additive warm explosion/muzzle light bleed onto surrounding snow
+    if (this.activeFlashGlows.length > 0) {
+      const glowSpr = this._getFlashGlowCanvas();
+      if (glowSpr && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < this.activeFlashGlows.length; i++) {
+          const fg = this.activeFlashGlows[i];
+          ctx.globalAlpha = Math.max(0, Math.min(1, fg.life / fg.maxLife)) * 0.72;
+          const d = fg.radius * 2;
+          ctx.drawImage(glowSpr, fg.x - fg.radius, fg.y - fg.radius, d, d);
+        }
+        ctx.restore();
+      }
     }
 
     // 8. Live Ghost Placement / Artillery / Air Support / Katyusha Preview
