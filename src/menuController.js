@@ -321,7 +321,7 @@ export class MenuController {
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer">VER 2.6 • WWII ARMOR, BALLISTICS & INFANTRY ENGINE</div>
+        <div class="pc-menu-footer">VER 1.1.2b • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -653,7 +653,7 @@ export class MenuController {
             </div>
             <div class="pc-about-card">
               <div class="pc-col-title">THÔNG TIN PHIÊN BẢN</div>
-              <p><strong>Phiên bản:</strong> 2.6.0 (Campaign & Sandbox Restructure)</p>
+              <p><strong>Phiên bản:</strong> v.1.1.2b (Phiên bản 1 - beta)</p>
               <p><strong>Nền tảng:</strong> HTML5 Canvas2D &bull; ES Modules &bull; Web Audio Synthesizer</p>
               <p><strong>Phát triển:</strong> T-34-85 Simulator Dev Team</p>
             </div>
