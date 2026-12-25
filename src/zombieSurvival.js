@@ -72,6 +72,26 @@ export const KATYUSHA_COOLDOWN_SEC = 20.0;
 export const KATYUSHA_TOTAL_ROCKETS = 20;
 export const KATYUSHA_MIN_DRAG_PX = 22;
 export const KATYUSHA_ROCKET_POOL_SIZE = 40;
+export const FLAMETHROWER_UNLOCK_WAVE = 5;
+export const FLAMETHROWER_COST = 150;
+export const MAX_FLAMETHROWERS = 5;
+export const FLAMETHROWER_RANGE_M = 5;
+export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 70px (5m)
+export const FLAMETHROWER_DIRECT_DPS = 6;
+export const FLAMETHROWER_GROUND_DPS = 3;
+export const FLAMETHROWER_BURN_DURATION = 5.0;
+export const MORTAR_UNLOCK_WAVE = 5;
+export const MORTAR_TEAM_COST = 1500;
+export const MAX_MORTAR_TEAMS = 3;
+export const MORTAR_INITIAL_SHELLS = 15;
+export const MORTAR_FIRE_INTERVAL = 8.0;
+export const MORTAR_MIN_RANGE_M = 20;
+export const MORTAR_MIN_RANGE_PX = MORTAR_MIN_RANGE_M * ZS_PX_PER_METER; // 280px (20m dead zone)
+export const MORTAR_MAX_RANGE_M = 600;
+export const MORTAR_MAX_RANGE_PX = MORTAR_MAX_RANGE_M * ZS_PX_PER_METER; // 8400px
+export const MORTAR_BLAST_RADIUS_M = 5;
+export const MORTAR_BLAST_RADIUS_PX = MORTAR_BLAST_RADIUS_M * ZS_PX_PER_METER; // 70px (5m)
+export const MORTAR_REPLACEMENT_ACCURACY_MULT = 0.75; // 25% accuracy reduction for replacement crew
 export const LOGISTICS_STATE = {
   COMBAT: 'Combat',
   MOVING_TO_SUPPLY: 'MovingToSupply',
@@ -339,6 +359,30 @@ export function getDeployItemInfo(key, wave = 1) {
         ['Rules', `No extra gold for grenades; capped at max ${SOLDIER_MAX_GRENADES} grenades per eligible soldier.`],
       ],
     },
+    FLAMETHROWER: {
+      key: 'FLAMETHROWER',
+      title: 'FLAMETHROWER TROOPER',
+      category: 'ANTI-INFANTRY / AREA DENIAL',
+      cost: `${FLAMETHROWER_COST} Gold`,
+      accentColor: '#ff9642',
+      rows: [
+        ['Unlock & Cap', `Wave 0${FLAMETHROWER_UNLOCK_WAVE}+ • Max ${MAX_FLAMETHROWERS} units on battlefield`],
+        ['Firepower', `${FLAMETHROWER_RANGE_M}m cone (${FLAMETHROWER_DIRECT_DPS} HP/s direct) + ${FLAMETHROWER_BURN_DURATION}s ground burn (${FLAMETHROWER_GROUND_DPS} HP/s).`],
+        ['Tactics', 'Prioritizes dense zombie groups; holds safe firing range.'],
+      ],
+    },
+    MORTAR: {
+      key: 'MORTAR',
+      title: '82MM MORTAR TEAM',
+      category: 'LONG-RANGE ARTILLERY',
+      cost: `${MORTAR_TEAM_COST} Gold`,
+      accentColor: '#e0b34c',
+      rows: [
+        ['Unlock & Cap', `Wave 0${MORTAR_UNLOCK_WAVE}+ • Max ${MAX_MORTAR_TEAMS} teams • 2-man crew`],
+        ['Range & Shells', `${MORTAR_MIN_RANGE_M}m–${MORTAR_MAX_RANGE_M}m (0–20m Dead Zone) • ${MORTAR_INITIAL_SHELLS} HE shells (8s CD, ${MORTAR_BLAST_RADIUS_M}m blast).`],
+        ['Crew Rule', 'Nearby allies can replace fallen crew (-25% accuracy); switches to Rifle+Pistol when out of shells.'],
+      ],
+    },
   };
   return catalog[key] || null;
 }
@@ -358,6 +402,8 @@ export const ZS_COSTS = {
   AMMO_RESUPPLY: 120,
   WATCHTOWER: 150,
   GRENADE_CRATE_BASE: 40,
+  FLAMETHROWER: 150,
+  MORTAR: 1500,
 };
 
 export function getGrenadeCrateCostForWave(wave) {
@@ -727,13 +773,13 @@ export class ZombiePool {
         }
       }
     } else {
-      // HE / Artillery / Grenade area damage
+      // HE / Artillery / Grenade / Flame area damage
       z.hp -= dmg;
       if (z.isEliteArmored && z.maxHp > 0) {
         const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
         z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * armorMax));
       }
-      if (particles) {
+      if (particles && kind !== 'flame') {
         particles.spawnBloodSplatter?.(hx, hy, angle, z.hp <= 0 ? 5 : 2);
       }
     }
@@ -1557,6 +1603,10 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.burnZones = [];
+    this.scorchMarks = [];
+    this.mortarTeams = [];
+    this.activeMortarShells = [];
     this.activeFlashGlows = [];
     this._flashGlowCanvas = null;
     this.specialWaveBanner = null;
@@ -1658,6 +1708,10 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.burnZones = [];
+    this.scorchMarks = [];
+    this.mortarTeams = [];
+    this.activeMortarShells = [];
     this.activeFlashGlows = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
@@ -2304,9 +2358,12 @@ export class ZombieSurvivalManager {
     let regular = 0;
     let ppsh = 0;
     let dp27 = 0;
+    let flamethrower = 0;
     for (const s of infantry) {
-      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s._zsTowerGarrison) continue;
-      if (s.zsUnitType === 'DP27' || s.weaponCfg?.id === 'DP_27' || s.weaponId === 'DP_27') {
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s._zsTowerGarrison || s._zsMortarInherentCrew) continue;
+      if (s.zsUnitType === 'FLAMETHROWER') {
+        flamethrower += 1;
+      } else if (s.zsUnitType === 'DP27' || s.weaponCfg?.id === 'DP_27' || s.weaponId === 'DP_27') {
         dp27 += 1;
       } else if (s.zsUnitType === 'PPSH' || s.weaponId === 'PPSH_41') {
         ppsh += 1;
@@ -2314,7 +2371,7 @@ export class ZombieSurvivalManager {
         regular += 1;
       }
     }
-    return { regular, ppsh, dp27, total: regular + ppsh + dp27 };
+    return { regular, ppsh, dp27, flamethrower, total: regular + ppsh + dp27 + flamethrower };
   }
 
   getMaxSquad() {
@@ -2376,6 +2433,311 @@ export class ZombieSurvivalManager {
     }
     this._flashGlowCanvas = c;
     return c;
+  }
+
+  _updateFlamethrowers(dt, infantry = [], particles = null) {
+    for (let i = 0; i < infantry.length; i++) {
+      const s = infantry[i];
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s.zsUnitType !== 'FLAMETHROWER') continue;
+      if (s._zsCarryingCrate || s._zsMortarMoving) {
+        s._isFlaming = false;
+        continue;
+      }
+      s._flamePhase = (s._flamePhase || 0) + dt;
+      if ((s._flameZoneCooldown || 0) > 0) s._flameZoneCooldown = Math.max(0, s._flameZoneCooldown - dt);
+
+      // Query zombies within 5m (70px) attack range
+      const inRange = this.zombies.queryRadius(s.x, s.y, FLAMETHROWER_RANGE_PX);
+      if (inRange.length === 0) {
+        s._isFlaming = false;
+        s.aiState = 'IDLE';
+        continue;
+      }
+
+      // Prioritize densest zombie cluster inside 5m cone without advancing into danger
+      let bestTarget = inRange[0];
+      let bestScore = -1;
+      for (let a = 0; a < inRange.length; a++) {
+        const cand = inRange[a];
+        if (!cand.alive) continue;
+        const cAng = Math.atan2(cand.y - s.y, cand.x - s.x);
+        let clusterCount = 0;
+        for (let b = 0; b < inRange.length; b++) {
+          const other = inRange[b];
+          if (!other.alive) continue;
+          const oAng = Math.atan2(other.y - s.y, other.x - s.x);
+          let diff = oAng - cAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) <= 0.48) clusterCount += 1;
+        }
+        if (clusterCount > bestScore) {
+          bestScore = clusterCount;
+          bestTarget = cand;
+        }
+      }
+
+      const desiredAngle = Math.atan2(bestTarget.y - s.y, bestTarget.x - s.x);
+      let da = desiredAngle - s.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      s.angle += da * Math.min(1, dt * 10);
+      s._isFlaming = true;
+      s.aiState = 'FIRING';
+
+      // Direct 6 HP/sec flame damage to all zombies in 5m cone
+      const directDmg = FLAMETHROWER_DIRECT_DPS * dt;
+      for (let k = 0; k < inRange.length; k++) {
+        const z = inRange[k];
+        if (!z.alive) continue;
+        const zAng = Math.atan2(z.y - s.y, z.x - s.x);
+        let diff = zAng - s.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= 0.50) {
+          z.takeDamage(directDmg, null, z.x, z.y, s.angle, 'flame', null);
+        }
+      }
+
+      // Create/refresh 5-second ground burn zone (3 HP/sec)
+      if ((s._flameZoneCooldown || 0) <= 0) {
+        s._flameZoneCooldown = 0.85;
+        const gx = s.x + Math.cos(s.angle) * Math.min(FLAMETHROWER_RANGE_PX * 0.72, Math.hypot(bestTarget.x - s.x, bestTarget.y - s.y));
+        const gy = s.y + Math.sin(s.angle) * Math.min(FLAMETHROWER_RANGE_PX * 0.72, Math.hypot(bestTarget.x - s.x, bestTarget.y - s.y));
+        if (this.burnZones.length >= 30) this.burnZones.shift();
+        this.burnZones.push({
+          x: gx,
+          y: gy,
+          radius: 34,
+          timer: FLAMETHROWER_BURN_DURATION,
+          maxTimer: FLAMETHROWER_BURN_DURATION,
+          phase: Math.random() * 6,
+        });
+        particles?.spawnSmokeCloud?.(gx, gy, 3, 12, 1.5, 0.35, 95);
+      }
+    }
+  }
+
+  _updateBurnZones(dt) {
+    for (let i = this.burnZones.length - 1; i >= 0; i--) {
+      const bz = this.burnZones[i];
+      bz.timer -= dt;
+      bz.phase += dt * 11;
+      if (bz.timer > 0) {
+        const hits = this.zombies.queryRadius(bz.x, bz.y, bz.radius);
+        const dmg = FLAMETHROWER_GROUND_DPS * dt;
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (z.alive) z.takeDamage(dmg, null, z.x, z.y, 0, 'flame', null);
+        }
+      } else {
+        this.burnZones.splice(i, 1);
+        // Purely visual scorch mark (deals zero damage)
+        if (this.scorchMarks.length >= 60) this.scorchMarks.shift();
+        this.scorchMarks.push({ x: bz.x, y: bz.y, radius: bz.radius * 0.92, rot: Math.random() * Math.PI * 2 });
+      }
+    }
+  }
+
+  _updateMortarTeams(dt, infantry = [], particles = null, sound = null, camera = null) {
+    if (!this.mortarTeams || this.mortarTeams.length === 0) return;
+
+    for (let i = 0; i < this.mortarTeams.length; i++) {
+      const mt = this.mortarTeams[i];
+      if (!mt || mt.destroyed) continue;
+      if (mt.fireCooldown > 0) mt.fireCooldown = Math.max(0, mt.fireCooldown - dt);
+      if (mt.fireAnimTimer > 0) mt.fireAnimTimer = Math.max(0, mt.fireAnimTimer - dt);
+
+      // Resolve living crew assigned to this mortar
+      const crew = [];
+      for (let k = 0; k < mt.crewIds.length; k++) {
+        const cid = mt.crewIds[k];
+        const sol = infantry.find((s) => s && s.id === cid && s.alive && !s.isZombie);
+        if (sol) crew.push(sol);
+      }
+
+      // If BOTH crew members are dead, recruit up to 2 nearby living allied soldiers to replace them
+      if (crew.length === 0) {
+        mt.state = 'UNMANNED';
+        mt.statusText = 'UNMANNED';
+        const candidates = infantry
+          .filter(
+            (s) =>
+              s &&
+              s.alive &&
+              !s.isZombie &&
+              s.faction === 'soviet' &&
+              !s._zsTowerGarrison &&
+              !s._zsMortarId &&
+              !s._zsCarryingCrate &&
+              s.zsUnitType !== 'FLAMETHROWER'
+          )
+          .sort((a, b) => Math.hypot(a.x - mt.x, a.y - mt.y) - Math.hypot(b.x - mt.x, b.y - mt.y));
+
+        const needed = Math.min(2, candidates.length);
+        mt.crewIds = [];
+        for (let r = 0; r < needed; r++) {
+          const rep = candidates[r];
+          rep._zsMortarId = mt.id;
+          rep._zsMortarRole = r === 0 ? 'GUNNER' : 'LOADER';
+          rep._zsMortarSlotOffset = r === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 };
+          rep._zsMortarMoving = true;
+          rep._zsMortarStay = true;
+          rep._zsOperatingMortar = mt.shellsLeft > 0;
+          rep._zsMortarAnimPhase = 0;
+          rep._zsMortarRecoil = 0;
+          if (r === 1 && mt.shellsLeft <= 0) rep.usingBackupPistol = true;
+          mt.crewIds.push(rep.id);
+          crew.push(rep);
+        }
+        if (needed > 0) {
+          mt.isReplacementCrew = true;
+          mt.accuracyMultiplier = MORTAR_REPLACEMENT_ACCURACY_MULT; // 25% accuracy reduction
+        } else {
+          continue;
+        }
+      }
+
+      // Move replacement crew into position & lock operating crew to mortar station
+      let readyCrewCount = 0;
+      for (let c = 0; c < crew.length; c++) {
+        const s = crew[c];
+        const off = s._zsMortarSlotOffset || (c === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 });
+        const gx = mt.x + off.dx;
+        const gy = mt.y + off.dy;
+        const distSlot = Math.hypot(gx - s.x, gy - s.y);
+        if (distSlot > 6) {
+          s._zsMortarMoving = true;
+          const step = Math.min(distSlot, 78 * dt);
+          const ang = Math.atan2(gy - s.y, gx - s.x);
+          s.x += Math.cos(ang) * step;
+          s.y += Math.sin(ang) * step;
+          s.angle = ang;
+          s._movePhase = (s._movePhase || 0) + dt * 9;
+          s.aiState = 'WALKING';
+        } else {
+          s._zsMortarMoving = false;
+          s.x = gx;
+          s.y = gy;
+          readyCrewCount += 1;
+          s._zsMortarRecoil = mt.fireAnimTimer > 0 ? Math.min(1, mt.fireAnimTimer / 0.35) : 0;
+          s._zsMortarAnimPhase = (s._zsMortarAnimPhase || 0) + dt * 4.5;
+          if (mt.shellsLeft > 0) {
+            s._zsOperatingMortar = true;
+            s.angle = mt.angle;
+          } else {
+            // Out of mortar shells: switch to personal weapons (1 Rifle, 1 Pistol) while staying at mortar
+            s._zsOperatingMortar = false;
+            if (c === 1) s.usingBackupPistol = true;
+            else s.usingBackupPistol = false;
+          }
+        }
+      }
+
+      if (mt.shellsLeft <= 0) {
+        mt.state = 'OUT_OF_AMMO';
+        mt.statusText = 'OUT OF AMMO (DEFENSE)';
+        continue;
+      }
+
+      if (readyCrewCount === 0) {
+        mt.state = 'DEPLOYING';
+        mt.statusText = 'CREW MOVING';
+        continue;
+      }
+
+      // Scan zombies in 20m-600m range (0-20m is strict Dead Zone)
+      const allZombies = this.zombies.activeZombies;
+      let bestTarget = null;
+      let bestDist = Infinity;
+      let hasTooClose = false;
+      for (let zIdx = 0; zIdx < allZombies.length; zIdx++) {
+        const z = allZombies[zIdx];
+        if (!z || !z.alive) continue;
+        const d = Math.hypot(z.x - mt.x, z.y - mt.y);
+        if (d < MORTAR_MIN_RANGE_PX) {
+          hasTooClose = true;
+          continue;
+        }
+        if (d <= MORTAR_MAX_RANGE_PX && d < bestDist) {
+          bestDist = d;
+          bestTarget = z;
+        }
+      }
+
+      if (!bestTarget) {
+        if (hasTooClose) {
+          mt.state = 'TARGET_TOO_CLOSE';
+          mt.statusText = 'TARGET TOO CLOSE';
+        } else {
+          mt.state = mt.fireCooldown > 0 ? 'RELOADING' : 'READY';
+          mt.statusText = mt.fireCooldown > 0 ? `RELOAD ${Math.ceil(mt.fireCooldown)}S` : 'READY';
+        }
+        continue;
+      }
+
+      mt.angle = Math.atan2(bestTarget.y - mt.y, bestTarget.x - mt.x);
+      if (mt.fireCooldown > 0) {
+        mt.state = 'RELOADING';
+        mt.statusText = `RELOAD ${Math.ceil(mt.fireCooldown)}S`;
+        continue;
+      }
+
+      // Fire 1 mortar shell (8s cooldown, 5m blast radius, 25% accuracy penalty if replacement crew)
+      mt.shellsLeft -= 1;
+      mt.fireCooldown = MORTAR_FIRE_INTERVAL;
+      mt.fireAnimTimer = 0.65;
+      mt.state = 'FIRING';
+      mt.statusText = 'FIRING';
+
+      const scatterPx = 18 / (mt.accuracyMultiplier || 1.0);
+      const sAng = Math.random() * Math.PI * 2;
+      const sRad = Math.random() * scatterPx;
+      const tx = bestTarget.x + Math.cos(sAng) * sRad;
+      const ty = bestTarget.y + Math.sin(sAng) * sRad;
+      this.activeMortarShells.push({
+        startX: mt.x,
+        startY: mt.y,
+        targetX: tx,
+        targetY: ty,
+        x: mt.x,
+        y: mt.y,
+        z: 0,
+        elapsed: 0,
+        flightDuration: 1.1,
+      });
+      particles?.spawnSmokeCloud?.(mt.x, mt.y, 4, 14, 1.4, 0.4, 140);
+      sound?.playCannon?.();
+    }
+  }
+
+  _updateMortarShells(dt, particles = null, sound = null, camera = null) {
+    for (let i = this.activeMortarShells.length - 1; i >= 0; i--) {
+      const sh = this.activeMortarShells[i];
+      sh.elapsed += dt;
+      const t = Math.min(1, sh.elapsed / sh.flightDuration);
+      sh.x = sh.startX + (sh.targetX - sh.startX) * t;
+      sh.y = sh.startY + (sh.targetY - sh.startY) * t;
+      sh.z = Math.sin(t * Math.PI) * 165;
+      if (t >= 1) {
+        this.activeMortarShells.splice(i, 1);
+        const hits = this.zombies.queryRadius(sh.targetX, sh.targetY, MORTAR_BLAST_RADIUS_PX);
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (!z.alive) continue;
+          const dImpact = Math.hypot(z.x - sh.targetX, z.y - sh.targetY);
+          if (dImpact > MORTAR_BLAST_RADIUS_PX) continue;
+          const dmg = Math.max(50, 165 * (1 - dImpact / (MORTAR_BLAST_RADIUS_PX * 1.45)));
+          z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - sh.targetY, z.x - sh.targetX), 'he');
+        }
+        this._stampGroundMark('ARTILLERY', sh.targetX, sh.targetY, 0);
+        this._spawnFlashGlow(sh.targetX, sh.targetY, 105, 0.34);
+        particles?.spawnSoilExplosion?.(sh.targetX, sh.targetY, 1.0);
+        particles?.spawnSmokeCloud?.(sh.targetX, sh.targetY, 12, 34, 3.2, 0.65, 95);
+        camera?.addShake?.(4.2);
+        sound?.playExplosion?.();
+      }
+    }
   }
 
   _notify(msg, dur = 2.6) {
@@ -2440,14 +2802,21 @@ export class ZombieSurvivalManager {
   }
 
   validatePlacement(tool, x, y, infantry = [], x2 = x, y2 = y) {
-    if (tool === 'REGULAR' || tool === 'PPSH') {
+    if (tool === 'REGULAR' || tool === 'PPSH' || tool === 'FLAMETHROWER') {
       const isPpsh = tool === 'PPSH';
-      const cost = isPpsh ? ZS_COSTS.PPSH_SOLDIER : ZS_COSTS.REGULAR_SOLDIER;
+      const isFlame = tool === 'FLAMETHROWER';
+      const cost = isFlame ? FLAMETHROWER_COST : (isPpsh ? ZS_COSTS.PPSH_SOLDIER : ZS_COSTS.REGULAR_SOLDIER);
       const counts = this.getDefenderTypeCounts(infantry);
+      if (isFlame && this.wave < FLAMETHROWER_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${FLAMETHROWER_UNLOCK_WAVE}`, cost };
+      }
+      if (isFlame && counts.flamethrower >= MAX_FLAMETHROWERS) {
+        return { ok: false, reason: `FLAMETHROWER LIMIT (${counts.flamethrower}/${MAX_FLAMETHROWERS})`, cost };
+      }
       if (isPpsh && counts.ppsh >= MAX_PPSH_SOLDIERS) {
         return { ok: false, reason: `PPSH-41 LIMIT (${counts.ppsh}/${MAX_PPSH_SOLDIERS})`, cost };
       }
-      if (!isPpsh && counts.regular >= MAX_REGULAR_SOLDIERS) {
+      if (!isPpsh && !isFlame && counts.regular >= MAX_REGULAR_SOLDIERS) {
         return { ok: false, reason: `RIFLEMAN LIMIT (${counts.regular}/${MAX_REGULAR_SOLDIERS})`, cost };
       }
       if (counts.total >= this.getMaxSquad()) {
@@ -2457,6 +2826,30 @@ export class ZombieSurvivalManager {
       if (this._isPointBlockedByObstacle(x, y, 10, infantry)) return { ok: false, reason: 'POSITION OCCUPIED', cost };
       if (!this.economy.canAfford(cost)) return { ok: false, reason: `NEED ${cost}G`, cost };
       return { ok: true, reason: '', cost };
+    }
+    if (tool === 'MORTAR') {
+      const mortarCount = this.mortarTeams.filter((m) => !m.destroyed).length;
+      if (this.wave < MORTAR_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${MORTAR_UNLOCK_WAVE}`, cost: MORTAR_TEAM_COST };
+      }
+      if (mortarCount >= MAX_MORTAR_TEAMS) {
+        return { ok: false, reason: `MORTAR LIMIT (${mortarCount}/${MAX_MORTAR_TEAMS})`, cost: MORTAR_TEAM_COST };
+      }
+      if (Math.hypot(x - this.centerX, y - this.centerY) > DEPLOY_RADIUS_PX - 8) {
+        return { ok: false, reason: 'OUTSIDE 15M DEPLOY ZONE', cost: MORTAR_TEAM_COST };
+      }
+      if (this._isPointBlockedByObstacle(x, y, 16, [])) {
+        return { ok: false, reason: 'POSITION BLOCKED', cost: MORTAR_TEAM_COST };
+      }
+      for (const m of this.mortarTeams) {
+        if (!m.destroyed && Math.hypot(m.x - x, m.y - y) < 46) {
+          return { ok: false, reason: 'TOO CLOSE TO MORTAR', cost: MORTAR_TEAM_COST };
+        }
+      }
+      if (!this.economy.canAfford(MORTAR_TEAM_COST)) {
+        return { ok: false, reason: `NEED ${MORTAR_TEAM_COST}G`, cost: MORTAR_TEAM_COST };
+      }
+      return { ok: true, reason: '', cost: MORTAR_TEAM_COST };
     }
     if (tool === 'FOXHOLE') {
       if (this.wave < 2) return { ok: false, reason: 'UNLOCKS AT WAVE 02', cost: ZS_COSTS.FOXHOLE };
@@ -2544,6 +2937,7 @@ export class ZombieSurvivalManager {
       return null;
     }
     const isPpsh = type === 'PPSH';
+    const isFlame = type === 'FLAMETHROWER';
     if (!this.economy.spend(check.cost)) {
       this._notify(`NEED ${check.cost} GOLD`);
       return null;
@@ -2557,25 +2951,102 @@ export class ZombieSurvivalManager {
     sol.wavesSurvived = 0;
     sol.hasSurvivorGrenade = false;
     sol.snowLevel = 0;
-    sol.zsUnitType = isPpsh ? 'PPSH' : 'REGULAR';
-    sol.zsRank = isPpsh ? 'PPSH' : 'RIFLEMAN';
+    sol.zsUnitType = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'REGULAR');
+    sol.zsRank = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'RIFLEMAN');
     sol._zsPromoChecked = false;
     sol.grenadesLeft = SOLDIER_INITIAL_GRENADES;
     sol._zsMode = true;
     sol._zsTrenchSlot = null;
+    sol._isFlaming = false;
+    sol._flamePhase = 0;
+    sol._flameZoneCooldown = 0;
     infantry.push(sol);
     this._trenchAssignDirty = true;
     const afterCounts = this.getDefenderTypeCounts(infantry);
-    if (isPpsh && afterCounts.ppsh >= MAX_PPSH_SOLDIERS) {
+    if (isFlame && afterCounts.flamethrower >= MAX_FLAMETHROWERS) {
+      if (this.buildTool === 'FLAMETHROWER') this.buildTool = null;
+      this._notify(`FLAMETHROWER LIMIT REACHED (${afterCounts.flamethrower}/${MAX_FLAMETHROWERS})`);
+    } else if (isPpsh && afterCounts.ppsh >= MAX_PPSH_SOLDIERS) {
       if (this.buildTool === 'PPSH') this.buildTool = null;
       this._notify(`PPSH-41 LIMIT REACHED (${afterCounts.ppsh}/${MAX_PPSH_SOLDIERS})`);
-    } else if (!isPpsh && afterCounts.regular >= MAX_REGULAR_SOLDIERS) {
+    } else if (!isPpsh && !isFlame && afterCounts.regular >= MAX_REGULAR_SOLDIERS) {
       if (this.buildTool === 'REGULAR') this.buildTool = null;
       this._notify(`RIFLEMAN LIMIT REACHED (${afterCounts.regular}/${MAX_REGULAR_SOLDIERS})`);
     } else {
-      this._notify(`${isPpsh ? 'PPSH-41' : 'REGULAR'} SOLDIER DEPLOYED (-${check.cost}G)`);
+      const label = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH-41' : 'REGULAR');
+      this._notify(`${label} DEPLOYED (-${check.cost}G)`);
     }
     return sol;
+  }
+
+  placeMortarTeam(x, y, infantry = []) {
+    const chk = this.validatePlacement('MORTAR', x, y, infantry);
+    if (!chk.ok) {
+      this._notify(chk.reason);
+      return null;
+    }
+    if (!this.economy.spend(MORTAR_TEAM_COST)) {
+      this._notify(`NEED ${MORTAR_TEAM_COST} GOLD`);
+      return null;
+    }
+    const mtId = `mt_${this._nextStructId++}`;
+    const solA = new GermanSoldier(this._nextSoldierId++, x - 14, y + 4, -Math.PI / 2, {
+      faction: 'soviet',
+      uniformStyle: 'infantry',
+      weaponId: 'MOSIN_1891_30',
+      combatEnabled: true,
+    });
+    const solB = new GermanSoldier(this._nextSoldierId++, x + 14, y + 4, -Math.PI / 2, {
+      faction: 'soviet',
+      uniformStyle: 'infantry',
+      weaponId: 'MOSIN_1891_30',
+      combatEnabled: true,
+    });
+    for (const [idx, s] of [[0, solA], [1, solB]]) {
+      s.wavesSurvived = 0;
+      s.hasSurvivorGrenade = false;
+      s.snowLevel = 0;
+      s.zsUnitType = 'REGULAR';
+      s.zsRank = idx === 0 ? 'MORTAR GUNNER' : 'MORTAR LOADER';
+      s._zsPromoChecked = true;
+      s.grenadesLeft = 0;
+      s._zsMode = true;
+      s._zsMortarId = mtId;
+      s._zsMortarRole = idx === 0 ? 'GUNNER' : 'LOADER';
+      s._zsMortarInherentCrew = true;
+      s._zsOperatingMortar = true;
+      s._zsMortarStay = true;
+      s._zsMortarSlotOffset = idx === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 };
+      s._zsMortarAnimPhase = 0;
+      s._zsMortarRecoil = 0;
+      if (idx === 1) {
+        s.usingBackupPistol = true;
+      }
+      infantry.push(s);
+    }
+    const mt = {
+      id: mtId,
+      x,
+      y,
+      angle: -Math.PI / 2,
+      shellsLeft: MORTAR_INITIAL_SHELLS,
+      maxShells: MORTAR_INITIAL_SHELLS,
+      fireCooldown: 0,
+      fireAnimTimer: 0,
+      state: 'READY',
+      statusText: 'READY',
+      isReplacementCrew: false,
+      accuracyMultiplier: 1.0,
+      crewIds: [solA.id, solB.id],
+      destroyed: false,
+    };
+    this.mortarTeams.push(mt);
+    const activeCount = this.mortarTeams.filter((m) => !m.destroyed).length;
+    if (activeCount >= MAX_MORTAR_TEAMS && this.buildTool === 'MORTAR') {
+      this.buildTool = null;
+    }
+    this._notify(`MORTAR TEAM DEPLOYED (${activeCount}/${MAX_MORTAR_TEAMS}) (-${MORTAR_TEAM_COST}G)`);
+    return mt;
   }
 
   placeFoxhole(x, y) {
@@ -4018,6 +4489,10 @@ export class ZombieSurvivalManager {
     if (this.grenadeCooldown > 0) this.grenadeCooldown = Math.max(0, this.grenadeCooldown - dt);
     this._updateAirSupports(dt, particles, sound, camera);
     this._updateKatyushas(dt, particles, sound, camera);
+    this._updateFlamethrowers(dt, infantry, particles);
+    this._updateBurnZones(dt);
+    this._updateMortarTeams(dt, infantry, particles, sound, camera);
+    this._updateMortarShells(dt, particles, sound, camera);
 
     // Update snow weather particles & ground-level wind-blown snow streaks
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
@@ -4939,6 +5414,93 @@ export class ZombieSurvivalManager {
       }
     }
 
+    // 7g. Flamethrower scorch marks (visual only) & active 5s Ground Burn Zones
+    for (let i = 0; i < this.scorchMarks.length; i++) {
+      const sm = this.scorchMarks[i];
+      ctx.save();
+      ctx.translate(sm.x, sm.y);
+      ctx.rotate(sm.rot);
+      ctx.fillStyle = 'rgba(22, 18, 15, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sm.radius, sm.radius * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (let i = 0; i < this.burnZones.length; i++) {
+      const bz = this.burnZones[i];
+      const lifeRatio = Math.max(0, Math.min(1, bz.timer / bz.maxTimer));
+      ctx.save();
+      ctx.fillStyle = `rgba(34, 22, 14, ${(0.48 * lifeRatio).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bz.x, bz.y, bz.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let t = 0; t < 4; t++) {
+        const a = bz.phase * 0.6 + t * 1.57;
+        const fx = bz.x + Math.cos(a) * (bz.radius * 0.35);
+        const fy = bz.y + Math.sin(a) * (bz.radius * 0.35);
+        const fr = (11 + Math.sin(bz.phase + t) * 4) * lifeRatio;
+        ctx.fillStyle = t % 2 === 0 ? `rgba(255, 148, 36, ${(0.55 * lifeRatio).toFixed(2)})` : `rgba(255, 218, 92, ${(0.45 * lifeRatio).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 7h. 82mm Mortar Team Emplacements & Parabolic Mortar Shells
+    for (let i = 0; i < this.mortarTeams.length; i++) {
+      const mt = this.mortarTeams[i];
+      if (!mt || mt.destroyed) continue;
+      ctx.save();
+      ctx.translate(mt.x, mt.y);
+      // Baseplate & bipod
+      ctx.fillStyle = 'rgba(14, 18, 24, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(2, 3, 14, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#384038';
+      ctx.strokeStyle = '#181c18';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Mortar tube angled toward target
+      ctx.save();
+      ctx.rotate(mt.angle);
+      ctx.strokeStyle = '#4f584d';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      ctx.lineTo(14 - (mt.fireAnimTimer > 0 ? 3 : 0), 0);
+      ctx.stroke();
+      ctx.restore();
+      // Status badge (TARGET TOO CLOSE / shells left)
+      const label = mt.statusText === 'TARGET TOO CLOSE' ? 'TARGET TOO CLOSE' : `MORTAR ${mt.shellsLeft}/${mt.maxShells}`;
+      ctx.font = '700 9px monospace';
+      const lw = ctx.measureText(label).width + 8;
+      ctx.fillStyle = mt.statusText === 'TARGET TOO CLOSE' ? 'rgba(155, 32, 26, 0.92)' : 'rgba(14, 20, 26, 0.86)';
+      ctx.fillRect(-lw * 0.5, -24, lw, 13);
+      ctx.fillStyle = mt.statusText === 'TARGET TOO CLOSE' ? '#ffd2cc' : '#f5c842';
+      ctx.fillText(label, -lw * 0.5 + 4, -14);
+      ctx.restore();
+    }
+    for (let i = 0; i < this.activeMortarShells.length; i++) {
+      const sh = this.activeMortarShells[i];
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 16, 20, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sh.x, sh.y, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d4a64a';
+      ctx.beginPath();
+      ctx.arc(sh.x, sh.y - sh.z, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 8. Live Ghost Placement / Artillery / Air Support / Katyusha Preview
     if (this.buildTool && mouseWorld) {
       ctx.save();
@@ -5084,6 +5646,23 @@ export class ZombieSurvivalManager {
         ctx.fillStyle = '#3a1a08';
         ctx.font = '700 11px monospace';
         ctx.fillText('ARTILLERY TARGET (10M)', ax + 22, ay - 18);
+      } else if (this.buildTool === 'MORTAR') {
+        const chk = this.validatePlacement('MORTAR', mouseWorld.x, mouseWorld.y, infantry);
+        ctx.strokeStyle = chk.ok ? 'rgba(64, 185, 110, 0.9)' : 'rgba(224, 88, 78, 0.9)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(mouseWorld.x, mouseWorld.y, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        // 20m Dead Zone indicator ring
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(240, 110, 98, 0.55)';
+        ctx.beginPath();
+        ctx.arc(mouseWorld.x, mouseWorld.y, MORTAR_MIN_RANGE_PX, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = chk.ok ? '#13261a' : '#2a1212';
+        ctx.font = '700 11px monospace';
+        ctx.fillText(chk.ok ? `MORTAR TEAM (${chk.cost}G)` : chk.reason, mouseWorld.x + 18, mouseWorld.y - 10);
       } else if (this.buildTool === 'TRENCH' && this.trenchDragStart) {
         const chk = this.validatePlacement('TRENCH', this.trenchDragStart.x, this.trenchDragStart.y, infantry, mouseWorld.x, mouseWorld.y);
         ctx.strokeStyle = chk.ok ? 'rgba(64, 185, 110, 0.88)' : 'rgba(224, 88, 78, 0.88)';
@@ -5506,6 +6085,13 @@ export class ZombieSurvivalManager {
       ppshAlive: counts.ppsh,
       ppshMax: MAX_PPSH_SOLDIERS,
       dp27Alive: counts.dp27,
+      flamethrowerAlive: counts.flamethrower,
+      flamethrowerMax: MAX_FLAMETHROWERS,
+      flamethrowerUnlocked: this.wave >= FLAMETHROWER_UNLOCK_WAVE,
+      mortarCount: this.mortarTeams.filter((m) => !m.destroyed).length,
+      mortarMax: MAX_MORTAR_TEAMS,
+      mortarUnlocked: this.wave >= MORTAR_UNLOCK_WAVE,
+      mortarTooCloseCount: this.mortarTeams.filter((m) => !m.destroyed && m.statusText === 'TARGET TOO CLOSE').length,
       watchtowersCount: activeTowers.length,
       watchtowersMax: MAX_WATCHTOWERS,
       selectedWatchtower: selectedTowerObj

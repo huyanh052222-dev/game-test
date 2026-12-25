@@ -31,7 +31,7 @@ import { TutorialManager } from './tutorial.js?v=28';
 import { PauseManager } from './pauseManager.js?v=28';
 import { BgmManager, ZombiePlaylistBgm } from './bgmManager.js?v=36';
 import { PerformanceManager } from './performance.js?v=31';
-import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=65';
+import { ZombieSurvivalManager, BASE_RADIUS_PX, ZS_COSTS, getDeployItemInfo } from './zombieSurvival.js?v=66';
 
 export const CONTROL_MODE = {
   TANK_CONTROL: 'TANK_CONTROL',
@@ -1186,6 +1186,8 @@ export class Game {
       ['zs-btn-trench', 'TRENCH'],
       ['zs-btn-wire', 'BARBED_WIRE'],
       ['zs-btn-watchtower', 'WATCHTOWER'],
+      ['zs-btn-flamethrower', 'FLAMETHROWER'],
+      ['zs-btn-mortar', 'MORTAR'],
       ['zs-btn-artillery', 'ARTILLERY'],
       ['zs-btn-air-support', 'AIR_SUPPORT'],
       ['zs-btn-katyusha', 'KATYUSHA'],
@@ -1342,8 +1344,10 @@ export class Game {
         return;
       }
       const tool = this.zombieSurvival.buildTool;
-      if (tool === 'REGULAR' || tool === 'PPSH') {
+      if (tool === 'REGULAR' || tool === 'PPSH' || tool === 'FLAMETHROWER') {
         this.zombieSurvival.hireSoldier(tool, mw.x, mw.y, this.infantry);
+      } else if (tool === 'MORTAR') {
+        this.zombieSurvival.placeMortarTeam(mw.x, mw.y, this.infantry);
       } else if (tool === 'FOXHOLE') {
         this.zombieSurvival.placeFoxhole(mw.x, mw.y);
       } else if (tool === 'WATCHTOWER') {
@@ -1561,7 +1565,7 @@ export class Game {
     setText('zs-grenade-skill-status', snap.grenadeUnlocked ? 'ACTIVE (W3+)' : 'LOCKED (W3+)');
     const towerNote = snap.selectedWatchtower
       ? `WATCHTOWER: ${snap.selectedWatchtower.hp}/${snap.selectedWatchtower.maxHp} HP (${snap.selectedWatchtower.statusLabel})`
-      : '';
+      : (snap.mortarTooCloseCount > 0 ? 'MORTAR: TARGET TOO CLOSE (0–20M DEAD ZONE)' : '');
     setText('zs-notice-line', snap.noticeText || towerNote);
 
     const artStatusEl = document.getElementById('zs-artillery-status');
@@ -1731,6 +1735,22 @@ export class Game {
       capped: snap.watchtowersCount >= snap.watchtowersMax,
       badgeText: `${snap.watchtowersCount}/${snap.watchtowersMax}`,
       btnLabel: 'SELECT',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-flamethrower', 'zs-btn-flamethrower', 'zs-card-badge-flamethrower', 'FLAMETHROWER', {
+      unlocked: snap.flamethrowerUnlocked,
+      affordable: snap.gold >= ZS_COSTS.FLAMETHROWER,
+      capped: (snap.flamethrowerAlive >= snap.flamethrowerMax) || squadFull,
+      badgeText: snap.flamethrowerUnlocked ? `${snap.flamethrowerAlive}/${snap.flamethrowerMax}` : 'W5+',
+      btnLabel: 'DEPLOY',
+      activeLabel: 'PLACING',
+    });
+    setCardState('zs-card-mortar', 'zs-btn-mortar', 'zs-card-badge-mortar', 'MORTAR', {
+      unlocked: snap.mortarUnlocked,
+      affordable: snap.gold >= ZS_COSTS.MORTAR,
+      capped: snap.mortarCount >= snap.mortarMax,
+      badgeText: snap.mortarUnlocked ? `${snap.mortarCount}/${snap.mortarMax}` : 'W5+',
+      btnLabel: 'DEPLOY',
       activeLabel: 'PLACING',
     });
     setCardState('zs-card-resupply', 'zs-btn-resupply', 'zs-card-badge-resupply', null, {

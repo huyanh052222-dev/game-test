@@ -783,7 +783,7 @@
     </aside>
 
     <!-- Christmas Zombie Survival Main Bottom HUD (4 groups ONLY: GOLD, ZOMBIES, SQUAD, Deploy Cards) -->
-    <section class="hud-panel hidden" id="hud-zombie-panel" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 27; width: min(675px, 95vw); padding: 7px 10px; background: rgba(14, 20, 26, 0.93); border-color: rgba(155, 200, 232, 0.45); pointer-events: auto;" aria-label="Zombie Survival Controls">
+    <section class="hud-panel hidden" id="hud-zombie-panel" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 27; width: min(880px, 95vw); padding: 7px 10px; background: rgba(14, 20, 26, 0.93); border-color: rgba(155, 200, 232, 0.45); pointer-events: auto;" aria-label="Zombie Survival Controls">
       <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 11.5px;">
         <span style="color: #b9e0ff; font-weight: 800;">WAVE: <strong id="zs-wave">01/10</strong></span>
         <span style="color: #f5c842; font-weight: 800;">GOLD: <strong id="zs-gold">20</strong></span>
@@ -851,6 +851,39 @@
             <div class="zs-card-title">WATCHTOWER</div>
             <div style="font-size:8.5px;color:#b8d4ea;line-height:1.15;margin-bottom:2px;">300HP • 2R(1200m) + 1P(500m)</div>
             <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-watchtower">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-flamethrower" data-zs-info="FLAMETHROWER">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <rect x="20" y="14" width="12" height="18" rx="2" fill="#465442" stroke="#222" stroke-width="1"/>
+              <path d="M32 23 Q44 30 50 22" fill="none" stroke="#1e2226" stroke-width="2"/>
+              <line x1="46" y1="22" x2="64" y2="20" stroke="#30363c" stroke-width="3.5" stroke-linecap="round"/>
+              <polygon points="64,19 94,10 92,30 64,21" fill="#ff8426" opacity="0.85"/>
+              <polygon points="64,20 84,15 83,25" fill="#ffe680"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-flamethrower">0/5</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">FLAME (150G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-flamethrower">DEPLOY</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-mortar" data-zs-info="MORTAR">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <ellipse cx="48" cy="36" rx="14" ry="4" fill="#3a423a"/>
+              <line x1="46" y1="35" x2="64" y2="12" stroke="#626d5e" stroke-width="6" stroke-linecap="round"/>
+              <line x1="56" y1="22" x2="54" y2="35" stroke="#454d43" stroke-width="2.5"/>
+              <circle cx="72" cy="8" r="2.5" fill="#f5c842"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-mortar">0/3</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">MORTAR (1500G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-mortar">DEPLOY</button>
           </div>
         </div>
       </div>
