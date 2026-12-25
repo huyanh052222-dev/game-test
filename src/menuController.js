@@ -631,31 +631,69 @@ export class MenuController {
 
   _renderAbout() {
     return `
-      <div class="pc-menu-box pc-subscreen">
-        <div class="pc-sub-header">
-          <div>
-            <div class="pc-sub-kicker">PROJECT BRIEFING</div>
-            <h2 class="pc-sub-title">VỀ CHÚNG TÔI (ABOUT)</h2>
-          </div>
-          <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
-        </div>
-        <div class="pc-about-body">
-          <h3>T-34-85: STEEL FRONT 1944 — WWII ARMORED COMBAT SIMULATOR</h3>
-          <p>Dự án mô phỏng chiến đấu thiết giáp Thế chiến II góc nhìn từ trên xuống, tập trung tái hiện chân thực cơ chế vận hành xe tăng hạng trung Liên Xô <strong>T-34-85 Model 1944</strong> cùng lực lượng bộ binh và pháo binh Mặt trận Phía Đông.</p>
-          <div class="pc-about-grid">
-            <div class="pc-about-card">
-              <div class="pc-col-title">MỤC TIÊU MÔ PHỎNG</div>
-              <ul>
-                <li>Đạn đạo & xuyên giáp thực tế (APHE, APCR, HE, PzGr.39/40, 76.2mm ZiS-3).</li>
-                <li>Mô hình hư hại module bên trong (X-Ray), động cơ, hộp số, xích & kíp lái 5 người.</li>
-                <li>Tương tác chiến hào, hố đạn, phá hủy công sự và AI bộ binh 2 giai đoạn thương vong.</li>
-              </ul>
+      <div class="pc-credits-screen" aria-label="About and Credits">
+        <button type="button" class="pc-back-btn pc-credits-back" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
+        <div class="pc-credits-viewport">
+          <div class="pc-credits-track">
+            <div class="pc-credits-block">
+              <div class="pc-credits-star">★ ★ ★</div>
+              <h1 class="pc-credits-title">T-34-85: STEEL FRONT 1944</h1>
+              <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
+              <div class="pc-credits-ver">v.1.1.2b (Phiên bản 1 - beta)</div>
             </div>
-            <div class="pc-about-card">
-              <div class="pc-col-title">THÔNG TIN PHIÊN BẢN</div>
-              <p><strong>Phiên bản:</strong> v.1.1.2b (Phiên bản 1 - beta)</p>
-              <p><strong>Nền tảng:</strong> HTML5 Canvas2D &bull; ES Modules &bull; Web Audio Synthesizer</p>
-              <p><strong>Phát triển:</strong> T-34-85 Simulator Dev Team</p>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">GIỚI THIỆU DỰ ÁN</div>
+              <p class="pc-credits-text">
+                Dự án mô phỏng chiến đấu thiết giáp Thế chiến II góc nhìn từ trên xuống,<br/>
+                tái hiện chân thực cơ chế vận hành xe tăng hạng trung Liên Xô<br/>
+                <strong>T-34-85 Model 1944</strong> cùng lực lượng bộ binh và pháo binh Mặt trận Phía Đông.
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">HỆ THỐNG MÔ PHỎNG CỐT LÕI</div>
+              <p class="pc-credits-text">
+                Đạn đạo &amp; Xuyên giáp thực tế (APHE, APCR, HE, PzGr.39/40, 76.2mm ZiS-3)<br/>
+                Mô hình hư hại module bên trong (X-Ray), động cơ, hộp số &amp; kíp lái 5 người<br/>
+                Tương tác chiến hào, hố đạn, phá hủy công sự &amp; thương vong bộ binh 2 giai đoạn
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">CHẾ ĐỘ CHƠI</div>
+              <p class="pc-credits-text">
+                Chiến dịch Mặt trận Phía Đông (Campaign)<br/>
+                Huấn luyện T-34-85 tương tác (Tutorial)<br/>
+                Mô phỏng tự do &amp; Trận đánh giả lập (Simulation &amp; Custom Battle)<br/>
+                Sinh tồn Giáng Sinh 10 Waves (Christmas Zombie Survival)
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">KHÍ TÀI &amp; VŨ KHÍ</div>
+              <p class="pc-credits-text">
+                T-34-85 Model 1944 &bull; Panzer III &bull; Pháo ZiS-3 76.2mm<br/>
+                Mosin-Nagant M1891/30 &bull; PPSh-41 &bull; DP-27 &bull; DShK 12.7mm<br/>
+                Pháo phản lực Katyusha &bull; Máy bay yểm trợ Petlyakov Pe-2
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">NỀN TẢNG KỸ THUẬT</div>
+              <p class="pc-credits-text">
+                HTML5 Canvas2D &bull; Vanilla ES Modules &bull; Web Audio Synthesizer
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">PHÁT TRIỂN</div>
+              <p class="pc-credits-text"><strong>T-34-85 Simulator Dev Team</strong></p>
+            </div>
+
+            <div class="pc-credits-block" style="margin-top:42px;">
+              <div class="pc-credits-end">CẢM ƠN BẠN ĐÃ TRẢI NGHIỆM TRÒ CHƠI</div>
+              <div class="pc-credits-star" style="margin-top:10px;">★</div>
             </div>
           </div>
         </div>

@@ -2138,6 +2138,107 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   color: #eef5e4;
 }
 
+/* Cinematic End-Credits About Screen */
+.pc-credits-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pc-credits-back {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 45;
+}
+
+.pc-credits-viewport {
+  position: relative;
+  width: min(760px, 92vw);
+  height: 100vh;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+
+.pc-credits-track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 44px;
+  padding: 60px 16px;
+  animation: pcCreditsRoll 32s linear infinite;
+}
+
+.pc-credits-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes pcCreditsRoll {
+  0% {
+    transform: translateY(100vh);
+  }
+  100% {
+    transform: translateY(-105%);
+  }
+}
+
+.pc-credits-star {
+  color: #c84436;
+  font-size: 16px;
+  letter-spacing: 0.35em;
+  margin-bottom: 10px;
+}
+
+.pc-credits-title {
+  font-size: clamp(24px, 3.6vw, 38px);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #f3f7ee;
+  margin-bottom: 8px;
+}
+
+.pc-credits-sub {
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: #a9cc89;
+  margin-bottom: 10px;
+}
+
+.pc-credits-ver {
+  font-size: 12px;
+  color: #93a388;
+  letter-spacing: 0.1em;
+}
+
+.pc-credits-role {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  color: #a9cc89;
+  margin-bottom: 10px;
+}
+
+.pc-credits-text {
+  font-family: var(--ui-font-sans);
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: #d8dfd2;
+}
+
+.pc-credits-end {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #f5c842;
+}
+
 @media (max-width: 720px) {
   .pc-clean-sliders-grid,
   .pc-keybind-grid {
