@@ -275,8 +275,8 @@ export class MenuController {
           <span class="pc-era-tag">EASTERN FRONT • 1944</span>
           <span class="pc-star">★</span>
         </div>
-        <h1 class="pc-game-title">T-34-85</h1>
-        <div class="pc-game-subtitle">STEEL FRONT • ARMORED COMBAT SIMULATOR</div>
+        <h1 class="pc-game-title">IRON WINTER</h1>
+        <div class="pc-game-subtitle">STEEL FRONT • ARMORED &amp; TACTICAL SIMULATOR</div>
         <div class="pc-menu-divider"></div>
         <nav class="pc-menu-nav" aria-label="Main Menu">
           <button type="button" class="pc-menu-btn primary" data-action="goto" data-value="${MENU_SCREEN.CAMPAIGN_FACTION}">
@@ -637,7 +637,7 @@ export class MenuController {
           <div class="pc-credits-track">
             <div class="pc-credits-block">
               <div class="pc-credits-star">★ ★ ★</div>
-              <h1 class="pc-credits-title">T-34-85: STEEL FRONT 1944</h1>
+              <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
               <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
               <div class="pc-credits-ver">v.1.1.2b (Phiên bản 1 - beta)</div>
             </div>
