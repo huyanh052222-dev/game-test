@@ -138,6 +138,10 @@ export class MenuController {
           this.callbacks.onSetQuality?.(value);
           this.render();
           break;
+        case 'set-settings-tab':
+          this._settingsTab = value || 'general';
+          this.render();
+          break;
         case 'toggle-menu-bgm':
           this.callbacks.onToggleBgm?.();
           this.render();
@@ -470,21 +474,22 @@ export class MenuController {
       nightMode: false,
       volumes: { engine: 85, tracks: 85, cannon: 95, mg: 85, infantry: 85, reload: 90, crew: 95 },
     };
+    const activeTab = this._settingsTab || 'general';
     const channels = [
-      { id: 'engine', label: 'ĐỘNG CƠ (ENGINE)' },
-      { id: 'tracks', label: 'XÍCH XE (TRACKS)' },
-      { id: 'cannon', label: 'PHÁO CHÍNH (CANNON)' },
-      { id: 'mg', label: 'SÚNG MÁY (MG 7.62)' },
-      { id: 'infantry', label: 'BỘ BINH (INFANTRY)' },
-      { id: 'reload', label: 'NẠP ĐẠN (RELOAD)' },
-      { id: 'crew', label: 'HIỆU ỨNG KÍP LÁI' },
+      { id: 'engine', label: 'Động cơ' },
+      { id: 'tracks', label: 'Xích xe' },
+      { id: 'cannon', label: 'Pháo chính' },
+      { id: 'mg', label: 'Súng máy 7.62' },
+      { id: 'infantry', label: 'Bộ binh' },
+      { id: 'reload', label: 'Nạp đạn' },
+      { id: 'crew', label: 'Kíp lái' },
     ];
     const slidersHtml = channels
       .map((c) => {
         const val = snap.volumes[c.id] ?? 85;
         return `
-          <label class="pc-setting-row">
-            <span>${c.label}</span>
+          <label class="pc-clean-slider-row">
+            <span class="pc-clean-label">${c.label}</span>
             <input type="range" min="0" max="100" value="${val}" data-audio-channel="${c.id}" />
             <span class="pc-setting-val" data-audio-val="${c.id}">${val}%</span>
           </label>
@@ -503,95 +508,123 @@ export class MenuController {
       })
       .join('');
 
+    let bodyHtml = '';
+    if (activeTab === 'general') {
+      bodyHtml = `
+        <div class="pc-clean-list">
+          <div class="pc-clean-row pc-clean-row-col">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Chất lượng đồ họa</div>
+              <div class="pc-setting-desc">Chế độ AUTO tự điều chỉnh độ nét theo FPS thực tế</div>
+            </div>
+            <div class="pc-seg-group pc-seg-4">${qualityBtns}</div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Ánh sáng chiến trường</div>
+              <div class="pc-setting-desc">Chọn bối cảnh ban ngày hoặc tác chiến ban đêm</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${!snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">Ban ngày</button>
+              <button type="button" class="pc-seg-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">Ban đêm</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Bắn nhầm đồng minh</div>
+              <div class="pc-setting-desc">Cho phép hỏa lực gây sát thương lên đơn vị phe mình</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">Bật</button>
+              <button type="button" class="pc-seg-btn ${!snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">Tắt</button>
+            </div>
+          </div>
+        </div>
+        <div class="pc-clean-footer">
+          <button type="button" class="pc-danger-btn" data-action="reset-campaign-progress">Đặt lại tiến trình chiến dịch</button>
+        </div>
+      `;
+    } else if (activeTab === 'audio') {
+      bodyHtml = `
+        <div class="pc-clean-list">
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Âm thanh tổng</div>
+              <div class="pc-setting-desc">Bật hoặc tắt toàn bộ âm thanh trò chơi</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${!snap.muted ? 'active' : ''}" data-action="toggle-menu-audio">Bật</button>
+              <button type="button" class="pc-seg-btn ${snap.muted ? 'active danger' : ''}" data-action="toggle-menu-audio">Tắt</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Nhạc nền</div>
+              <div class="pc-setting-desc">Nhạc menu chính và chế độ Zombie Survival</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${bgmEnabled ? 'active' : ''}" data-action="toggle-menu-bgm">Bật</button>
+              <button type="button" class="pc-seg-btn ${!bgmEnabled ? 'active danger' : ''}" data-action="toggle-menu-bgm">Tắt</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-sliders-grid">
+            <label class="pc-clean-slider-row">
+              <span class="pc-clean-label">Nhạc nền</span>
+              <input type="range" min="0" max="100" value="${bgmVol}" data-bgm-volume />
+              <span class="pc-setting-val" data-bgm-val>${bgmVol}%</span>
+            </label>
+            ${slidersHtml}
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="pc-keybind-grid">
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">XE TĂNG</div>
+            <div class="pc-keybind-row"><span>Tiến / Lùi</span><span><kbd>W</kbd> <kbd>S</kbd></span></div>
+            <div class="pc-keybind-row"><span>Quay thân xe</span><span><kbd>A</kbd> <kbd>D</kbd></span></div>
+            <div class="pc-keybind-row"><span>Xoay tháp pháo</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
+            <div class="pc-keybind-row"><span>Khởi động động cơ</span><span><kbd>I</kbd></span></div>
+          </div>
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">HỎA LỰC & HỆ THỐNG</div>
+            <div class="pc-keybind-row"><span>Bắn pháo chính</span><span><kbd>SPACE</kbd></span></div>
+            <div class="pc-keybind-row"><span>Súng máy DT</span><span><kbd>Z</kbd> <kbd>X</kbd></span></div>
+            <div class="pc-keybind-row"><span>Chọn loại đạn</span><span><kbd>1</kbd>–<kbd>4</kbd></span></div>
+            <div class="pc-keybind-row"><span>Soi giáp X-Ray</span><span><kbd>Y</kbd></span></div>
+          </div>
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">ZOMBIE SURVIVAL</div>
+            <div class="pc-keybind-row"><span>Di chuyển Camera</span><span><kbd>WASD</kbd></span></div>
+            <div class="pc-keybind-row"><span>Phóng to / Thu nhỏ</span><span><kbd>Wheel</kbd></span></div>
+            <div class="pc-keybind-row"><span>Hủy chọn / Đóng</span><span><kbd>Chuột phải</kbd> <kbd>ESC</kbd></span></div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="pc-menu-box pc-subscreen pc-settings-box">
         <div class="pc-sub-header">
           <div>
             <div class="pc-sub-kicker">SYSTEM CONFIGURATION</div>
-            <h2 class="pc-sub-title">CÀI ĐẶT HỆ THỐNG (SETTINGS)</h2>
+            <h2 class="pc-sub-title">CÀI ĐẶT</h2>
           </div>
           <button type="button" class="pc-back-btn" data-action="goto" data-value="${this._settingsReturnScreen || MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
         </div>
-        <div class="pc-settings-grid">
-          <div class="pc-settings-col">
-            <div class="pc-col-title">🔊 ÂM THANH & NHẠC NỀN</div>
-            <div class="pc-setting-card">
-              <div class="pc-setting-head">
-                <div>
-                  <div class="pc-setting-name">Âm thanh tổng (Master Audio)</div>
-                  <div class="pc-setting-desc">Bật hoặc tắt toàn bộ âm thanh trong game</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${!snap.muted ? 'active' : ''}" data-action="toggle-menu-audio">${!snap.muted ? '✓ BẬT' : 'BẬT'}</button>
-                  <button type="button" class="pc-seg-btn ${snap.muted ? 'active danger' : ''}" data-action="toggle-menu-audio">${snap.muted ? '✕ TẮT' : 'TẮT'}</button>
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Nhạc nền (BGM)</div>
-                  <div class="pc-setting-desc">Nhạc menu & nhạc riêng chế độ Zombie</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${bgmEnabled ? 'active' : ''}" data-action="toggle-menu-bgm">${bgmEnabled ? '✓ BẬT' : 'BẬT'}</button>
-                  <button type="button" class="pc-seg-btn ${!bgmEnabled ? 'active danger' : ''}" data-action="toggle-menu-bgm">${!bgmEnabled ? '✕ TẮT' : 'TẮT'}</button>
-                </div>
-              </div>
-              <label class="pc-setting-row" style="margin-top:10px;margin-bottom:0;">
-                <span>Âm lượng nhạc nền</span>
-                <input type="range" min="0" max="100" value="${bgmVol}" data-bgm-volume />
-                <span class="pc-setting-val" data-bgm-val>${bgmVol}%</span>
-              </label>
-            </div>
-            <div class="pc-col-title" style="margin-top:12px;">🎚️ BỘ TRỘN HIỆU ỨNG (SFX MIXER)</div>
-            <div class="pc-setting-card">
-              ${slidersHtml}
-            </div>
-          </div>
 
-          <div class="pc-settings-col">
-            <div class="pc-col-title">🎨 ĐỒ HỌA & LUẬT CHIẾN ĐẤU</div>
-            <div class="pc-setting-card">
-              <div class="pc-setting-block">
-                <div class="pc-setting-name">Chất lượng đồ họa (Graphics Quality)</div>
-                <div class="pc-setting-desc">AUTO tự điều chỉnh độ nét theo FPS thực tế của máy</div>
-                <div class="pc-seg-group pc-seg-4" style="margin-top:7px;">
-                  ${qualityBtns}
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Ánh sáng chiến trường</div>
-                  <div class="pc-setting-desc">Chuyển đổi giữa ban ngày và chiến đấu ban đêm</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${!snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">☀️ NGÀY</button>
-                  <button type="button" class="pc-seg-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">🌙 ĐÊM</button>
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Bắn nhầm đồng minh (Friendly Fire)</div>
-                  <div class="pc-setting-desc">Đạn pháo/súng có thể gây sát thương lên quân ta</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">BẬT</button>
-                  <button type="button" class="pc-seg-btn ${!snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">TẮT</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="pc-col-title" style="margin-top:12px;">⌨️ PHÍM ĐIỀU KHIỂN NHANH (CONTROLS)</div>
-            <div class="pc-setting-card pc-controls-mini">
-              <div><strong>Xe tăng:</strong> <kbd>W</kbd><kbd>S</kbd> Tiến/Lùi &bull; <kbd>A</kbd><kbd>D</kbd> Quay &bull; <kbd>Q</kbd><kbd>E</kbd>/<kbd>O</kbd><kbd>P</kbd> Tháp pháo</div>
-              <div><strong>Hỏa lực:</strong> <kbd>SPACE</kbd> Pháo &bull; <kbd>Z</kbd>/<kbd>X</kbd> Súng máy &bull; <kbd>1</kbd>-<kbd>4</kbd> Đạn &bull; <kbd>Y</kbd> X-Ray</div>
-              <div><strong>Zombie Mode:</strong> <kbd>WASD</kbd> Camera &bull; <kbd>Wheel</kbd> Zoom &bull; <kbd>Chuột phải</kbd>/<kbd>ESC</kbd> Hủy</div>
-            </div>
-
-            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-              <button type="button" class="pc-danger-btn" data-action="reset-campaign-progress">↺ ĐẶT LẠI TIẾN TRÌNH CHIẾN DỊCH</button>
-            </div>
-          </div>
+        <div class="pc-settings-tabs" role="tablist">
+          <button type="button" class="pc-settings-tab ${activeTab === 'general' ? 'active' : ''}" data-action="set-settings-tab" data-value="general">Chung &amp; Đồ họa</button>
+          <button type="button" class="pc-settings-tab ${activeTab === 'audio' ? 'active' : ''}" data-action="set-settings-tab" data-value="audio">Âm thanh</button>
+          <button type="button" class="pc-settings-tab ${activeTab === 'controls' ? 'active' : ''}" data-action="set-settings-tab" data-value="controls">Điều khiển</button>
         </div>
+
+        ${bodyHtml}
       </div>
     `;
   }

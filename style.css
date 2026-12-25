@@ -2001,7 +2001,148 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
 }
 
 .pc-settings-box {
-  max-width: 860px;
+  max-width: 720px;
+}
+
+.pc-settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: rgba(8, 11, 9, 0.72);
+  border: 1px solid rgba(138, 168, 114, 0.24);
+  border-radius: var(--ui-radius-sm);
+}
+
+.pc-settings-tab {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-text-muted);
+  font-family: var(--ui-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pc-settings-tab:hover {
+  color: var(--ui-text-primary);
+  background: rgba(169, 204, 137, 0.1);
+}
+
+.pc-settings-tab.active {
+  background: rgba(82, 118, 58, 0.88);
+  color: #ffffff;
+}
+
+.pc-clean-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 4px;
+  border-bottom: 1px solid rgba(138, 168, 114, 0.16);
+}
+
+.pc-clean-row:last-child {
+  border-bottom: none;
+}
+
+.pc-clean-row-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.pc-clean-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pc-clean-sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  padding-top: 14px;
+}
+
+.pc-clean-slider-row {
+  display: grid;
+  grid-template-columns: 92px 1fr 38px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--ui-text-primary);
+}
+
+.pc-clean-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: #8ab867;
+  cursor: pointer;
+}
+
+.pc-clean-label {
+  font-family: var(--ui-font-sans);
+  font-size: 12px;
+  color: #d7e3cc;
+}
+
+.pc-clean-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 14px;
+}
+
+.pc-keybind-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pc-keybind-group {
+  background: rgba(10, 14, 11, 0.55);
+  border: 1px solid rgba(138, 168, 114, 0.18);
+  border-radius: var(--ui-radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-keybind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--ui-font-sans);
+  font-size: 11.5px;
+  color: #c5d1b9;
+}
+
+.pc-keybind-row kbd {
+  background: rgba(45, 56, 38, 0.9);
+  border: 1px solid rgba(169, 204, 137, 0.35);
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-family: var(--ui-font-mono);
+  font-size: 10px;
+  color: #eef5e4;
+}
+
+@media (max-width: 720px) {
+  .pc-clean-sliders-grid,
+  .pc-keybind-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .pc-setting-card {
