@@ -13,6 +13,7 @@ import {
   performSoldierMeleeThrust,
 } from './combat/infantryCQC.js?v=21';
 import { computeSoldierSeparation } from './combat/infantrySpacing.js?v=34';
+import { getSoldier3DSprite } from './soldier3dBaker.js?v=1';
 
 export const SOLDIER_STATE = {
   ALIVE: 'ALIVE',
@@ -3012,19 +3013,60 @@ export class GermanSoldier {
     if (this.state === SOLDIER_STATE.DEAD) {
       ctx.globalAlpha = 0.92;
     }
-    this._render3DSoldier(ctx, lighting, {
+    const spr3d = getSoldier3DSprite(this, {
       f,
-      isRagdoll,
       bodyRot,
-      hitPulse,
-      breathe,
       isMovingAI,
       isCrouched,
-      recoilShift,
-      boltHandShift,
-      reloadHandShift,
-      d,
     });
+    if (spr3d && typeof ctx.drawImage === 'function') {
+      // Soft ground contact shadow under 3D soldier
+      const sun = lighting?.sunDir || { x: 0.65, y: 0.55 };
+      const shAlpha = lighting ? lighting.shadowAlpha : 0.28;
+      const shGrad = ctx.createRadialGradient(sun.x * 2, sun.y * 1.5, 1.5, sun.x * 2, sun.y * 1.5, lerp(11, 16, f));
+      shGrad.addColorStop(0, `rgba(12, 16, 24, ${(shAlpha + 0.14).toFixed(2)})`);
+      shGrad.addColorStop(1, 'rgba(12, 16, 24, 0)');
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(sun.x * 2, sun.y * 1.5, lerp(9.5, 14.5, f), lerp(5.5, 8.8, f), bodyRot * f, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.drawImage(spr3d, -26, -34, 52, 52);
+
+      // Additive muzzle flash at barrel direction when firing
+      if (this.alive && this._recoilKick > 0.32 && f < 0.25) {
+        const ux = Math.cos(bodyRot);
+        const uy = Math.sin(bodyRot) * 0.65;
+        const mx = ux * 16;
+        const my = -13 + uy * 14;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const flAlpha = Math.min(1, this._recoilKick);
+        const flGrad = ctx.createRadialGradient(mx, my, 1, mx, my, 10);
+        flGrad.addColorStop(0, `rgba(255, 252, 224, ${flAlpha.toFixed(2)})`);
+        flGrad.addColorStop(0.5, `rgba(255, 170, 56, ${(flAlpha * 0.78).toFixed(2)})`);
+        flGrad.addColorStop(1, 'rgba(255, 90, 20, 0)');
+        ctx.fillStyle = flGrad;
+        ctx.beginPath();
+        ctx.arc(mx, my, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      this._render3DSoldier(ctx, lighting, {
+        f,
+        isRagdoll,
+        bodyRot,
+        hitPulse,
+        breathe,
+        isMovingAI,
+        isCrouched,
+        recoilShift,
+        boltHandShift,
+        reloadHandShift,
+        d,
+      });
+    }
     ctx.restore();
 
     // Red LOW AMMO speech bubble above soldier (ground & watchtower garrison)
