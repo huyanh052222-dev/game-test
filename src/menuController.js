@@ -268,7 +268,7 @@ export class MenuController {
 
   _renderMainMenu() {
     return `
-      <div class="pc-menu-version-tag" aria-label="Game Version">v.1.1.1b (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag" aria-label="Game Version">v.1.1.2b (Phiên bản 1 - beta)</div>
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
