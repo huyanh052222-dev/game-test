@@ -312,7 +312,7 @@ export class MenuController {
             <span class="pc-btn-sub">CÀI ĐẶT</span>
           </button>
           <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.ABOUT}">
-            <span class="pc-btn-idx">06</span>
+            <span class="pc-btn-idx">07</span>
             <span class="pc-btn-label">ABOUT</span>
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
