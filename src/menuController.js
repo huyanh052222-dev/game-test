@@ -922,7 +922,8 @@ export class MenuController {
   }
 
   _openChangelogModal() {
-    if (!this.overlayEl) return;
+    const host = this.root || document.body;
+    if (!host) return;
     let modal = document.getElementById('pc-changelog-modal');
     if (!modal) {
       modal = document.createElement('div');
@@ -965,7 +966,7 @@ export class MenuController {
       });
       modal.querySelector('#pc-changelog-close')?.addEventListener('click', () => this._closeChangelogModal());
       modal.querySelector('#pc-changelog-ok')?.addEventListener('click', () => this._closeChangelogModal());
-      this.overlayEl.appendChild(modal);
+      host.appendChild(modal);
     }
     modal.classList.remove('hidden');
   }
