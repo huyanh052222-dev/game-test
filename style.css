@@ -2967,6 +2967,27 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   transition: filter 0.2s ease;
 }
 
+.zs-side-block.is-locked {
+  position: relative;
+  border-color: rgba(120, 132, 146, 0.24);
+  background: rgba(20, 24, 30, 0.72);
+  filter: grayscale(1) saturate(0.1) brightness(0.75);
+}
+
+.zs-side-block.is-locked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(26, 31, 38, 0.48);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.zs-side-block.is-locked:hover {
+  border-color: rgba(145, 158, 172, 0.38);
+}
+
 .zs-side-block.is-upgraded {
   border-color: rgba(169, 204, 137, 0.55);
   background: rgba(24, 38, 28, 0.85);

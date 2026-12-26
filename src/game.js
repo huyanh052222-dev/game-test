@@ -1670,8 +1670,10 @@ export class Game {
       }
     };
 
+    const airSupBlock = document.getElementById('zs-air-support-block');
     const airSupStatusEl = document.getElementById('zs-air-support-status');
     const airSupBtnEl = document.getElementById('zs-btn-air-support');
+    if (airSupBlock) airSupBlock.classList.toggle('is-locked', !snap.airSupportUnlocked);
     if (airSupStatusEl) {
       airSupStatusEl.textContent = !snap.airSupportUnlocked
         ? 'W5+'
@@ -1691,7 +1693,10 @@ export class Game {
     const artUpgModal = document.getElementById('zs-artillery-upgrade-modal');
     const artUpgGoldEl = document.getElementById('zs-art-upg-modal-gold');
     const artUpgConfirmBtn = document.getElementById('zs-btn-art-upg-confirm');
-    if (artBlock) artBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
+    if (artBlock) {
+      artBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
+      artBlock.classList.toggle('is-locked', !snap.artilleryUnlocked);
+    }
     if (artUpgBadge) {
       const showUpgradeBadge = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded;
       artUpgBadge.classList.toggle('hidden', !showUpgradeBadge);
@@ -1711,7 +1716,10 @@ export class Game {
     const katStatusEl = document.getElementById('zs-katyusha-status');
     const katBtnEl = document.getElementById('zs-btn-katyusha');
     const katOnCd = snap.katyushaUnlocked && snap.katyushaCooldown > 0;
-    if (katBlock) katBlock.classList.toggle('is-cooldown', katOnCd);
+    if (katBlock) {
+      katBlock.classList.toggle('is-cooldown', katOnCd);
+      katBlock.classList.toggle('is-locked', !snap.katyushaUnlocked);
+    }
     if (katStatusEl) {
       katStatusEl.textContent = !snap.katyushaUnlocked
         ? 'W5+'
