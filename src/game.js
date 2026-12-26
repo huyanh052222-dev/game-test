@@ -106,6 +106,7 @@ export class Game {
     this._bindTankControlCallbacks();
     this.gameMode = GAME_MODE.SIMULATION;
     this.zombieTimeScale = 1;
+    this._zsDismissedNewCards = new Set();
     this.environment = new BattlefieldEnvironment(this.gameMode);
     this.nightMode = false;
     this._lightCanvas = document.createElement('canvas');
@@ -175,6 +176,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    this._zsDismissedNewCards?.clear();
     document.getElementById('zs-artillery-upgrade-modal')?.classList.add('hidden');
     this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
@@ -1269,6 +1271,8 @@ export class Game {
           e.stopPropagation();
           if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
           this.zombieSurvival.buildTool = this.zombieSurvival.buildTool === tool ? null : tool;
+          const parentCard = btn.closest?.('.zs-deploy-card');
+          if (parentCard?.id) this._zsDismissedNewCards?.add(parentCard.id);
           this.zombieSurvival.trenchDragStart = null;
           this.zombieSurvival.wireDragStart = null;
           this.zombieSurvival.mineDragStart = null;
@@ -1722,7 +1726,7 @@ export class Game {
       }
     }
 
-    const setCardState = (cardId, btnId, badgeId, tool, { unlocked = true, affordable = true, capped = false, badgeText = '', btnLabel = 'SELECT', activeLabel = 'ACTIVE' } = {}) => {
+    const setCardState = (cardId, btnId, badgeId, tool, { unlocked = true, unlockWave = 1, affordable = true, capped = false, badgeText = '', btnLabel = 'SELECT', activeLabel = 'ACTIVE' } = {}) => {
       const card = document.getElementById(cardId);
       const btn = document.getElementById(btnId);
       const badge = document.getElementById(badgeId);
@@ -1731,10 +1735,30 @@ export class Game {
 
       if (badge && badgeText) badge.textContent = badgeText;
       if (card) {
+        card.classList.toggle('hidden', !unlocked);
         card.classList.toggle('is-selected', selected);
         card.classList.toggle('is-locked', !unlocked);
         card.classList.toggle('is-capped', unlocked && capped);
         card.classList.toggle('is-no-gold', unlocked && !capped && !affordable);
+
+        const isNew = Boolean(
+          unlocked &&
+          unlockWave > 1 &&
+          snap.wave === unlockWave &&
+          !this._zsDismissedNewCards?.has(cardId)
+        );
+        card.classList.toggle('is-newly-unlocked', isNew);
+        let newBadge = card.querySelector('.zs-card-new-badge');
+        if (isNew) {
+          if (!newBadge) {
+            newBadge = document.createElement('span');
+            newBadge.className = 'zs-card-new-badge';
+            newBadge.textContent = 'NEW';
+            card.appendChild(newBadge);
+          }
+        } else if (newBadge) {
+          newBadge.remove();
+        }
       }
       if (btn) {
         btn.disabled = !enabled;
@@ -1813,6 +1837,7 @@ export class Game {
 
     setCardState('zs-card-minefield', 'zs-btn-minefield', 'zs-card-badge-minefield', 'MINEFIELD', {
       unlocked: snap.minefieldUnlocked,
+      unlockWave: 5,
       affordable: snap.gold >= 120,
       badgeText: snap.minefieldUnlocked ? '120G/7M' : 'W5+',
       btnLabel: 'SELECT',
@@ -1843,20 +1868,23 @@ export class Game {
     });
     setCardState('zs-card-trench', 'zs-btn-trench', 'zs-card-badge-trench', 'TRENCH', {
       unlocked: snap.fortificationsUnlocked,
+      unlockWave: 2,
       affordable: snap.gold >= ZS_COSTS.TRENCH_PER_M,
       badgeText: snap.fortificationsUnlocked ? 'DRAG' : 'W2+',
       btnLabel: 'SELECT',
       activeLabel: 'DIGGING',
     });
     setCardState('zs-card-wire', 'zs-btn-wire', 'zs-card-badge-wire', 'BARBED_WIRE', {
-      unlocked: snap.fortificationsUnlocked,
+      unlocked: snap.barbedWireUnlocked,
+      unlockWave: 5,
       affordable: snap.gold >= 2,
-      badgeText: snap.fortificationsUnlocked ? 'DRAG' : 'W2+',
+      badgeText: snap.barbedWireUnlocked ? 'DRAG' : 'W5+',
       btnLabel: 'SELECT',
       activeLabel: 'DRAWING',
     });
     setCardState('zs-card-watchtower', 'zs-btn-watchtower', 'zs-card-badge-watchtower', 'WATCHTOWER', {
-      unlocked: true,
+      unlocked: snap.watchtowerUnlocked,
+      unlockWave: 3,
       affordable: snap.gold >= ZS_COSTS.WATCHTOWER,
       capped: snap.watchtowersCount >= snap.watchtowersMax,
       badgeText: `${snap.watchtowersCount}/${snap.watchtowersMax}`,
@@ -1865,6 +1893,7 @@ export class Game {
     });
     setCardState('zs-card-flamethrower', 'zs-btn-flamethrower', 'zs-card-badge-flamethrower', 'FLAMETHROWER', {
       unlocked: snap.flamethrowerUnlocked,
+      unlockWave: 5,
       affordable: snap.gold >= ZS_COSTS.FLAMETHROWER,
       capped: (snap.flamethrowerAlive >= snap.flamethrowerMax) || squadFull,
       badgeText: snap.flamethrowerUnlocked ? `${snap.flamethrowerAlive}/${snap.flamethrowerMax}` : 'W5+',
@@ -1873,6 +1902,7 @@ export class Game {
     });
     setCardState('zs-card-mortar', 'zs-btn-mortar', 'zs-card-badge-mortar', 'MORTAR', {
       unlocked: snap.mortarUnlocked,
+      unlockWave: 5,
       affordable: snap.gold >= ZS_COSTS.MORTAR,
       capped: snap.mortarCount >= snap.mortarMax,
       badgeText: snap.mortarUnlocked ? `${snap.mortarCount}/${snap.mortarMax}` : 'W5+',
@@ -2054,6 +2084,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    this._zsDismissedNewCards?.clear();
     document.getElementById('zs-artillery-upgrade-modal')?.classList.add('hidden');
     this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
@@ -2077,6 +2108,7 @@ export class Game {
     } else {
       this.gameMode = GAME_MODE.SIMULATION;
     this.zombieTimeScale = 1;
+    this._zsDismissedNewCards = new Set();
     }
     this.firingRangePreset = ['natural', 'simulation'].includes(preset) ? preset : 'trench';
     this._cleanupBattleEntities();

@@ -22,9 +22,11 @@ export const GRENADE_BLAST_RADIUS_PX = 95;
 export const SOLDIER_GRENADE_CHANCE = 0.20;
 export const SOLDIER_GRENADE_COOLDOWN = 12.0;
 export const SOLDIER_GRENADE_CHECK_INTERVAL = 2.0;
+export const BARBED_WIRE_UNLOCK_WAVE = 5;
 export const BARBED_WIRE_LEN_M = 10;
 export const BARBED_WIRE_LEN_PX = BARBED_WIRE_LEN_M * ZS_PX_PER_METER; // 140px
 export const BARBED_WIRE_DPS = 4;
+export const WATCHTOWER_UNLOCK_WAVE = 3;
 export const MINE_UNLOCK_WAVE = 5;
 export const MINE_COST = 120;
 export const MINE_SPACING_M = 7;
@@ -222,7 +224,7 @@ export function getDeployItemInfo(key, wave = 1) {
       cost: `${WATCHTOWER_COST} Gold`,
       accentColor: '#d9b56c',
       rows: [
-        ['Fortification', `${WATCHTOWER_MAX_HP} HP • Max ${MAX_WATCHTOWERS} towers on map`],
+        ['Unlock & Cap', `Wave 0${WATCHTOWER_UNLOCK_WAVE}+ • ${WATCHTOWER_MAX_HP} HP • Max ${MAX_WATCHTOWERS} towers`],
         ['Fixed Garrison', '2 Rifleman (1,200m) + 1 PPSh-41 (500m) — excluded from squad cap'],
         ['Protection', 'Zombies must destroy the tower before garrison ceases fire.'],
       ],
@@ -295,8 +297,8 @@ export function getDeployItemInfo(key, wave = 1) {
       cost: `${ZS_COSTS.BARBED_WIRE_10M} Gold / ${BARBED_WIRE_LEN_M}m`,
       accentColor: '#9eb8cc',
       rows: [
-        ['Unlock', 'Wave 02+ • Indestructible (no HP)'],
-        ['Effect', 'Slows zombies by 70% for 5 seconds on contact (allies unaffected).'],
+        ['Unlock', `Wave 0${BARBED_WIRE_UNLOCK_WAVE}+ • Indestructible (no HP)`],
+        ['Effect', 'Slows zombies by 70% for 5 seconds on contact, dealing 4 DPS (allies unaffected).'],
         ['Usage', 'Drag-to-draw line; snaps to existing wire ends for seamless chains.'],
       ],
     },
@@ -2911,7 +2913,7 @@ export class ZombieSurvivalManager {
     }
     if (tool === 'BARBED_WIRE') {
       const { lenPx, lengthM, cost } = this.calculateBarbedWireCost(x, y, x2, y2);
-      if (this.wave < 2) return { ok: false, reason: 'UNLOCKS AT WAVE 02', cost, lengthM };
+      if (this.wave < BARBED_WIRE_UNLOCK_WAVE) return { ok: false, reason: `UNLOCKS AT WAVE 0${BARBED_WIRE_UNLOCK_WAVE}`, cost, lengthM };
       if (lenPx < 10) return { ok: false, reason: 'DRAG TO DRAW WIRE', cost: ZS_COSTS.BARBED_WIRE_10M, lengthM: 0 };
       if (lengthM > 40) return { ok: false, reason: 'MAX 40M PER SEGMENT', cost, lengthM };
 
@@ -2987,6 +2989,9 @@ export class ZombieSurvivalManager {
       return { ok: true, reason: '', cost, count, lengthM, points };
     }
     if (tool === 'WATCHTOWER') {
+      if (this.wave < WATCHTOWER_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${WATCHTOWER_UNLOCK_WAVE}`, cost: WATCHTOWER_COST };
+      }
       if (this.watchtowers.filter((w) => !w.destroyed).length >= MAX_WATCHTOWERS) {
         return { ok: false, reason: `WATCHTOWER LIMIT (${MAX_WATCHTOWERS}/${MAX_WATCHTOWERS})`, cost: WATCHTOWER_COST };
       }
@@ -6332,6 +6337,8 @@ export class ZombieSurvivalManager {
       flamethrowerMax: MAX_FLAMETHROWERS,
       flamethrowerUnlocked: this.wave >= FLAMETHROWER_UNLOCK_WAVE,
       minefieldUnlocked: this.wave >= MINE_UNLOCK_WAVE,
+      barbedWireUnlocked: this.wave >= BARBED_WIRE_UNLOCK_WAVE,
+      watchtowerUnlocked: this.wave >= WATCHTOWER_UNLOCK_WAVE,
       mortarCount: this.mortarTeams.filter((m) => !m.destroyed).length,
       mortarMax: MAX_MORTAR_TEAMS,
       mortarUnlocked: this.wave >= MORTAR_UNLOCK_WAVE,

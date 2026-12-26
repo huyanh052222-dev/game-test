@@ -2724,6 +2724,61 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   opacity: 0.74;
 }
 
+.zs-deploy-card.hidden {
+  display: none !important;
+}
+
+.zs-deploy-card.is-newly-unlocked {
+  overflow: visible;
+  border-color: #f5c842;
+  animation: zsNewCardSparkle 1.3s ease-in-out infinite;
+}
+
+.zs-deploy-card.is-newly-unlocked .zs-card-art {
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+
+.zs-card-new-badge {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  z-index: 6;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe98a 0%, #f5b82e 100%);
+  border: 1.5px solid #fff6c9;
+  color: #261804;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  box-shadow: 0 0 10px rgba(245, 200, 66, 0.85);
+  pointer-events: none;
+  animation: zsNewBadgePulse 1.05s ease-in-out infinite;
+}
+
+@keyframes zsNewCardSparkle {
+  0%, 100% {
+    border-color: #f5c842;
+    box-shadow: 0 0 8px rgba(245, 200, 66, 0.55), inset 0 0 6px rgba(255, 230, 128, 0.16);
+  }
+  50% {
+    border-color: #fff3a6;
+    box-shadow: 0 0 18px rgba(255, 224, 102, 0.95), 0 0 28px rgba(245, 184, 46, 0.45), inset 0 0 10px rgba(255, 240, 160, 0.3);
+  }
+}
+
+@keyframes zsNewBadgePulse {
+  0%, 100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.18);
+  }
+}
+
 .zs-deploy-card.is-locked {
   border-color: rgba(120, 132, 140, 0.32);
   opacity: 0.56;
