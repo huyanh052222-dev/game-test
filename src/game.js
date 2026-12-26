@@ -399,6 +399,73 @@ export class Game {
         if (zoomLabel) zoomLabel.textContent = `${z.toFixed(1)}x`;
       });
     }
+
+    const miniCanvas = document.getElementById('minimap-canvas');
+    if (miniCanvas) {
+      const canNavigateMinimap = () => {
+        if (this.appState !== 'PLAYING' || this.isModalOverlayOpen()) return false;
+        if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
+          // Prioritize active deploy/drag tools over minimap navigation
+          return !this.zombieSurvival?.buildTool;
+        }
+        return this.gameMode === GAME_MODE.CUSTOM_BATTLE && this.customPossession?.mode === 'SPECTATOR';
+      };
+
+      const navigateToPointer = (clientX, clientY) => {
+        const w = this.minimap.screenToWorld(clientX, clientY, {
+          playerTank: this.hasPlayerTank ? this.tank : null,
+          controlledSoldier: this.controlMode === CONTROL_MODE.INFANTRY_CONTROL ? this.controlledSoldier : null,
+          camera: this.camera,
+          zombieSurvival: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? this.zombieSurvival : null,
+        });
+        if (!w) return;
+        this.camera.x = w.x;
+        this.camera.y = w.y;
+        this.camera.vx = 0;
+        this.camera.vy = 0;
+        this.camera.clampViewportInsideWorld(window.innerWidth, window.innerHeight);
+        this.camera.spectatorAnchorX = this.camera.x;
+        this.camera.spectatorAnchorY = this.camera.y;
+      };
+
+      miniCanvas.addEventListener('pointerenter', () => {
+        this.minimap.isHovered = true;
+        miniCanvas.style.cursor = canNavigateMinimap() ? 'grab' : 'default';
+      });
+      miniCanvas.addEventListener('pointerleave', () => {
+        this.minimap.isHovered = false;
+        if (!this.minimap.isDragging) miniCanvas.style.cursor = 'default';
+      });
+      miniCanvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || !canNavigateMinimap()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.minimap.isDragging = true;
+        miniCanvas.style.cursor = 'grabbing';
+        miniCanvas.setPointerCapture?.(e.pointerId);
+        navigateToPointer(e.clientX, e.clientY);
+      });
+      miniCanvas.addEventListener('pointermove', (e) => {
+        if (this.minimap.isDragging) {
+          e.preventDefault();
+          e.stopPropagation();
+          navigateToPointer(e.clientX, e.clientY);
+        } else {
+          miniCanvas.style.cursor = canNavigateMinimap() ? 'grab' : 'default';
+        }
+      });
+      const endMiniDrag = (e) => {
+        if (!this.minimap.isDragging) return;
+        e.stopPropagation();
+        this.minimap.isDragging = false;
+        miniCanvas.style.cursor = this.minimap.isHovered && canNavigateMinimap() ? 'grab' : 'default';
+        if (miniCanvas.hasPointerCapture?.(e.pointerId)) {
+          miniCanvas.releasePointerCapture(e.pointerId);
+        }
+      };
+      miniCanvas.addEventListener('pointerup', endMiniDrag);
+      miniCanvas.addEventListener('pointercancel', endMiniDrag);
+    }
   }
 
   _bindTankControlCallbacks() {
@@ -2980,6 +3047,9 @@ export class Game {
       targets: this.targets,
       infantry: this.infantry,
       zombieSurvival: this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL ? this.zombieSurvival : null,
+      camera: this.camera,
+      viewportWidth: vw,
+      viewportHeight: vh,
     });
 
     if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL) {
