@@ -1745,6 +1745,7 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   letter-spacing: 0.08em;
   color: #c7deb0;
   pointer-events: none;
+  z-index: 20;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
@@ -3310,6 +3311,9 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
 /* Clickable Version Tags & Changelog Modal */
 .pc-version-clickable {
   cursor: pointer;
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
   text-decoration: underline;
   text-underline-offset: 3px;
   transition: color 0.15s ease;
