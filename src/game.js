@@ -1650,6 +1650,7 @@ export class Game {
         swEl.classList.remove('visible');
         swEl.classList.add('hidden');
       }
+      document.getElementById('zs-subwave-countdown')?.classList.add('hidden');
       this._zsDiscoveryRenderedId = null;
       return;
     }
@@ -1674,6 +1675,18 @@ export class Game {
         swBannerEl.classList.remove('visible');
         swBannerEl.classList.add('hidden');
         swBannerEl.style.opacity = '';
+      }
+    }
+    const swCdEl = document.getElementById('zs-subwave-countdown');
+    if (swCdEl) {
+      const cd = snap.subwaveBreak;
+      if (cd && cd.timer > 0) {
+        setText('zs-subwave-kicker', `WAVE 0${cd.wave} • ĐỢT TIẾP THEO`);
+        setText('zs-subwave-timer', `${Math.ceil(cd.timer)}S`);
+        setText('zs-subwave-sub', `ĐỢT ${cd.nextSubwave}/${cd.totalSubwaves} • ${cd.nextCount} ENHANCED HEAVY`);
+        swCdEl.classList.remove('hidden');
+      } else {
+        swCdEl.classList.add('hidden');
       }
     }
     // 1. Main bottom HUD (GOLD, ZOMBIES, SQUAD, Deploy Cards) + Top-left Minimap Stats (KILLS, SOLDIERS LOST)

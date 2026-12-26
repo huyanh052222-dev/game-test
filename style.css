@@ -3105,6 +3105,58 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   color: #cbd5e1;
 }
 
+/* Wave 7 Subwave Dark Translucent Countdown Overlay */
+.zs-subwave-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 8, 13, 0.56);
+  backdrop-filter: blur(1.5px);
+  pointer-events: none;
+}
+
+.zs-subwave-countdown.hidden {
+  display: none !important;
+}
+
+.zs-subwave-countdown-box {
+  text-align: center;
+  padding: 20px 36px;
+  border-radius: 8px;
+  background: rgba(12, 16, 24, 0.82);
+  border: 1.5px solid rgba(199, 125, 255, 0.6);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+}
+
+.zs-subwave-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #d8b4fe;
+  margin-bottom: 4px;
+}
+
+.zs-subwave-timer {
+  font-family: var(--font-mono);
+  font-size: 52px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #f5c842;
+  text-shadow: 0 4px 18px rgba(245, 200, 66, 0.45);
+}
+
+.zs-subwave-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e2e8f0;
+}
+
 /* Artillery Corner Upgrade Badge (↑?) + "Update?" Mini Hover Popup */
 .zs-art-upg-badge {
   position: absolute;

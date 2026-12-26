@@ -59,6 +59,12 @@ export const ELITE_ARMORED_POOL_MAX = 30; // Rifle = 2 dmg/hit (15 hits), PPSh-4
 export const ENHANCED_HEAVY_POOL_MAX = 90; // 3x Elite Armored: Rifle = 45 hits, PPSh-41 = 90 hits, Sniper = 15 hits
 export const EXPLOSIVE_WIRE_DESTROY_RADIUS_PX = 5 * ZS_PX_PER_METER; // 70px (5m)
 export const EXPLOSIVE_SOLDIER_CONTACT_PX = 28;
+export const WAVE7_SUBWAVES = [
+  { subwave: 1, count: 20, label: 'ĐỢT 1/4: 20 ENHANCED HEAVY' },
+  { subwave: 2, count: 30, label: 'ĐỢT 2/4: 30 ENHANCED HEAVY' },
+  { subwave: 3, count: 40, label: 'ĐỢT 3/4: 40 ENHANCED HEAVY' },
+  { subwave: 4, count: 60, label: 'ĐỢT 4/4: 60 ENHANCED HEAVY' },
+];
 export const WAVE10_SUBWAVES = [
   { subwave: 1, count: 500, type: 'REGULAR', label: 'SUBWAVE 1/5: 500 NORMAL ZOMBIES' },
   { subwave: 2, count: 100, type: 'EXPLOSIVE', label: 'SUBWAVE 2/5: 100 EXPLOSIVE ZOMBIES' },
@@ -1588,6 +1594,10 @@ export class ZombieSurvivalManager {
     this.acidPools = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1664,6 +1674,10 @@ export class ZombieSurvivalManager {
     this._flashGlowCanvas = null;
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1722,6 +1736,10 @@ export class ZombieSurvivalManager {
     this.acidPools = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1770,6 +1788,10 @@ export class ZombieSurvivalManager {
     this.activeFlashGlows = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -4494,6 +4516,20 @@ export class ZombieSurvivalManager {
     return true;
   }
 
+  _startWave7Subwave(subIndex) {
+    const def = WAVE7_SUBWAVES[subIndex - 1];
+    if (!def) return false;
+    this.wave7Subwave = def.subwave;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = def.count;
+    this.wave7SubwaveSpawned = 0;
+    this._spawnBatchTimer = 0.1;
+    if (def.subwave > 1) {
+      this._notify(`WAVE 07 — ${def.label}`, 4.0);
+    }
+    return true;
+  }
+
   _startWave10Subwave(subIndex) {
     const def = WAVE10_SUBWAVES[subIndex - 1];
     if (!def) return false;
@@ -4621,6 +4657,14 @@ export class ZombieSurvivalManager {
     this._spawnBatchTimer = 0.1;
     this.waveState = 'ACTIVE';
     this.artilleryUsesLeft = this.wave >= 5 ? 5 : (this.wave >= 3 ? 2 : 0);
+    if (this.wave === 7) {
+      this._startWave7Subwave(1);
+    } else {
+      this.wave7Subwave = 0;
+      this.wave7BreakTimer = 0;
+      this.wave7SubwaveTarget = 0;
+      this.wave7SubwaveSpawned = 0;
+    }
     if (this.wave === 10) {
       this._startWave10Subwave(1);
     } else {
@@ -4817,8 +4861,32 @@ export class ZombieSurvivalManager {
       return;
     }
 
-    // Wave 10 intermission break between sequential subwaves (no spawning, player can still build/deploy/use skills)
-    if (this.wave === 10 && this.wave10BreakTimer > 0) {
+    // Wave 7 intermission break between sequential subwaves (5s countdown, player can still build/deploy/use skills)
+    if (this.wave === 7 && this.wave7BreakTimer > 0) {
+      this.wave7BreakTimer = Math.max(0, this.wave7BreakTimer - dt);
+      if (this.wave7BreakTimer <= 0) {
+        this._startWave7Subwave(this.wave7Subwave + 1);
+      }
+    } else if (this.wave === 7) {
+      if (this.wave7SubwaveSpawned < this.wave7SubwaveTarget) {
+        this._spawnBatchTimer -= dt;
+        if (this._spawnBatchTimer <= 0) {
+          this._spawnBatchTimer = 0.45;
+          const batchCap = Math.min(20, Math.max(5, Math.ceil(this.wave7SubwaveTarget / 4)));
+          const toSpawn = Math.min(batchCap, this.wave7SubwaveTarget - this.wave7SubwaveSpawned);
+          for (let k = 0; k < toSpawn; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = BASE_RADIUS_PX + 1100 + Math.random() * 1450;
+            const zx = Math.max(80, Math.min(CONFIG.WORLD.WIDTH - 80, this.centerX + Math.cos(ang) * r));
+            const zy = Math.max(80, Math.min(CONFIG.WORLD.HEIGHT - 80, this.centerY + Math.sin(ang) * r));
+            const spawned = this.zombies.spawnZombie(zx, zy, ang + Math.PI, this.wave);
+            if (!spawned) break;
+            this.wave7SubwaveSpawned += 1;
+            this.waveSpawned += 1;
+          }
+        }
+      }
+    } else if (this.wave === 10 && this.wave10BreakTimer > 0) {
       this.wave10BreakTimer = Math.max(0, this.wave10BreakTimer - dt);
       if (this.wave10BreakTimer <= 0) {
         this._startWave10Subwave(this.wave10Subwave + 1);
@@ -4899,6 +4967,18 @@ export class ZombieSurvivalManager {
       }
     }
 
+    // Wave 7 sequential subwave completion -> 5s dark countdown before next subwave
+    if (
+      this.wave === 7 &&
+      this.wave7BreakTimer <= 0 &&
+      this.wave7Subwave < WAVE7_SUBWAVES.length &&
+      this.wave7SubwaveSpawned >= this.wave7SubwaveTarget &&
+      this.zombies.activeZombies.length === 0
+    ) {
+      this.wave7BreakTimer = 5.0;
+      return;
+    }
+
     // Wave 10 sequential subwave completion -> 5s break before next subwave (or Wave 10 final victory)
     if (
       this.wave === 10 &&
@@ -4913,12 +4993,17 @@ export class ZombieSurvivalManager {
     }
 
     // Check Wave Victory
-    const waveReadyToComplete = this.wave === 10
-      ? (this.wave10Subwave === 5 &&
-         this.wave10BreakTimer <= 0 &&
-         this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+    const waveReadyToComplete = this.wave === 7
+      ? (this.wave7Subwave === WAVE7_SUBWAVES.length &&
+         this.wave7BreakTimer <= 0 &&
+         this.wave7SubwaveSpawned >= this.wave7SubwaveTarget &&
          this.zombies.activeZombies.length === 0)
-      : (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0);
+      : (this.wave === 10
+          ? (this.wave10Subwave === 5 &&
+             this.wave10BreakTimer <= 0 &&
+             this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+             this.zombies.activeZombies.length === 0)
+          : (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0));
     if (waveReadyToComplete) {
       // Increment survival counter for living defenders & promote eligible Riflemen (3+ waves -> Veteran -> 15% Sniper) and PPSh-41 (15% DP-27)
       let sniperPromotedThisWave = 0;
@@ -6395,6 +6480,15 @@ export class ZombieSurvivalManager {
       lowAmmo: this.hasLowAmmo(infantry),
       noticeText: this.noticeText,
       specialWaveBanner: this.specialWaveBanner ? { ...this.specialWaveBanner } : null,
+      subwaveBreak: (this.wave === 7 && this.wave7BreakTimer > 0)
+        ? {
+            wave: 7,
+            nextSubwave: this.wave7Subwave + 1,
+            totalSubwaves: WAVE7_SUBWAVES.length,
+            nextCount: WAVE7_SUBWAVES[this.wave7Subwave]?.count || 0,
+            timer: this.wave7BreakTimer,
+          }
+        : null,
       wave10Subwave: this.wave === 10 ? this.wave10Subwave : 0,
       wave10BreakTimer: this.wave10BreakTimer,
       showDeployZone: this.showDeployZone,
