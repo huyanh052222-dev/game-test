@@ -25,6 +25,7 @@ export const SOLDIER_GRENADE_CHECK_INTERVAL = 2.0;
 export const BARBED_WIRE_LEN_M = 10;
 export const BARBED_WIRE_LEN_PX = BARBED_WIRE_LEN_M * ZS_PX_PER_METER; // 140px
 export const BARBED_WIRE_DPS = 4;
+export const MINE_UNLOCK_WAVE = 5;
 export const MINE_COST = 120;
 export const MINE_SPACING_M = 7;
 export const MINE_SPACING_PX = MINE_SPACING_M * ZS_PX_PER_METER; // 98px (7m)
@@ -402,6 +403,7 @@ export function getDeployItemInfo(key, wave = 1) {
       cost: `${MINE_COST} Gold / mine`,
       accentColor: '#e6b86a',
       rows: [
+        ['Unlock', `Wave 0${MINE_UNLOCK_WAVE}+`],
         ['Placement', `Drag-to-deploy line • 1 mine every ${MINE_SPACING_M}m (${MINE_COST}G/mine)`],
         ['Detonation', `Single-use • ${MINE_BLAST_RADIUS_M}m HE blast (60% Artillery damage, zombies only, no friendly fire).`],
       ],
@@ -2953,6 +2955,9 @@ export class ZombieSurvivalManager {
     }
     if (tool === 'MINEFIELD') {
       const { lenPx, lengthM, points, count, cost } = this.computeMinefieldPoints(x, y, x2, y2);
+      if (this.wave < MINE_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${MINE_UNLOCK_WAVE}`, cost: 0, count: 0, lengthM: 0, points: [] };
+      }
       if (lenPx < 10 || count <= 0) {
         return { ok: false, reason: 'DRAG TO LAY MINES', cost: 0, count: 0, lengthM: 0, points: [] };
       }
@@ -6326,6 +6331,7 @@ export class ZombieSurvivalManager {
       flamethrowerAlive: counts.flamethrower,
       flamethrowerMax: MAX_FLAMETHROWERS,
       flamethrowerUnlocked: this.wave >= FLAMETHROWER_UNLOCK_WAVE,
+      minefieldUnlocked: this.wave >= MINE_UNLOCK_WAVE,
       mortarCount: this.mortarTeams.filter((m) => !m.destroyed).length,
       mortarMax: MAX_MORTAR_TEAMS,
       mortarUnlocked: this.wave >= MORTAR_UNLOCK_WAVE,

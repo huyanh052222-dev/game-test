@@ -1811,13 +1811,13 @@ export class Game {
         : (katOnCd ? `COOLDOWN ${Math.ceil(snap.katyushaCooldown)}S` : (snap.buildTool === 'KATYUSHA' ? 'DRAG ON MAP...' : 'KATYUSHA'));
     }
 
-    const mineBtnEl = document.getElementById('zs-btn-minefield');
-    if (mineBtnEl) {
-      const mineActive = snap.buildTool === 'MINEFIELD';
-      mineBtnEl.disabled = snap.gold < 120 && !mineActive;
-      mineBtnEl.className = `engine-btn ${mineActive ? 'state-running' : 'state-idle'}`;
-      mineBtnEl.textContent = mineActive ? 'DRAG ON MAP...' : (snap.gold < 120 ? 'NEED 120G' : 'MINEFIELD (120G)');
-    }
+    setCardState('zs-card-minefield', 'zs-btn-minefield', 'zs-card-badge-minefield', 'MINEFIELD', {
+      unlocked: snap.minefieldUnlocked,
+      affordable: snap.gold >= 120,
+      badgeText: snap.minefieldUnlocked ? '120G/7M' : 'W5+',
+      btnLabel: 'SELECT',
+      activeLabel: 'MINING',
+    });
 
     const regCapReached = snap.regularAlive >= snap.regularMax;
     const ppshCapReached = snap.ppshAlive >= snap.ppshMax;

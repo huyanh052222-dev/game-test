@@ -761,23 +761,6 @@
           <button type="button" class="engine-btn state-idle" id="zs-btn-resupply" style="width:100%;padding:3px 6px;font-size:9.5px;">SUPPLY DROP (120G)</button>
         </div>
 
-        <div class="zs-side-block zs-tip-wrap" id="zs-minefield-block" data-zs-info="MINEFIELD">
-          <div class="zs-side-title"><span>MINEFIELD (7M)</span><span id="zs-minefield-status" style="color:#e6b86a;">120G</span></div>
-          <div class="zs-side-art">
-            <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
-              <rect width="100" height="36" fill="#101820"/>
-              <line x1="14" y1="18" x2="86" y2="18" stroke="#8596a6" stroke-width="1.2" stroke-dasharray="3 3"/>
-              <circle cx="24" cy="18" r="6" fill="#46523d" stroke="#d99b38" stroke-width="1.2"/>
-              <circle cx="50" cy="18" r="6" fill="#46523d" stroke="#d99b38" stroke-width="1.2"/>
-              <circle cx="76" cy="18" r="6" fill="#46523d" stroke="#d99b38" stroke-width="1.2"/>
-              <circle cx="24" cy="18" r="1.8" fill="#f5c842"/>
-              <circle cx="50" cy="18" r="1.8" fill="#f5c842"/>
-              <circle cx="76" cy="18" r="1.8" fill="#f5c842"/>
-            </svg>
-          </div>
-          <button type="button" class="engine-btn state-idle" id="zs-btn-minefield" style="width:100%;padding:3px 6px;font-size:10px;">MINEFIELD (120G)</button>
-        </div>
-
         <button type="button" class="engine-btn state-running" id="zs-btn-toggle-zone" style="width:100%;padding:3px 6px;font-size:9.5px;">ZONE 15M: ON</button>
       </div>
     </aside>
@@ -878,6 +861,25 @@
           <div class="zs-card-body">
             <div class="zs-card-title">BARBED WIRE</div>
             <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-wire">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-minefield" data-zs-info="MINEFIELD">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <line x1="12" y1="23" x2="88" y2="23" stroke="#8596a6" stroke-width="1.3" stroke-dasharray="3 3"/>
+              <circle cx="24" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="50" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="76" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="24" cy="23" r="2.1" fill="#f5c842"/>
+              <circle cx="50" cy="23" r="2.1" fill="#f5c842"/>
+              <circle cx="76" cy="23" r="2.1" fill="#f5c842"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-minefield">W5+</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">MINEFIELD (120G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-minefield">SELECT</button>
           </div>
         </div>
         <div class="zs-deploy-card zs-tip-wrap" id="zs-card-watchtower" data-zs-info="WATCHTOWER">
