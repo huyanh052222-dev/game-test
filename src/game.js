@@ -105,6 +105,7 @@ export class Game {
     this._hudNoticeTimer = 0;
     this._bindTankControlCallbacks();
     this.gameMode = GAME_MODE.SIMULATION;
+    this.zombieTimeScale = 1;
     this.environment = new BattlefieldEnvironment(this.gameMode);
     this.nightMode = false;
     this._lightCanvas = document.createElement('canvas');
@@ -174,6 +175,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
     this._emplacementHoldTimer = 0;
@@ -1240,6 +1242,18 @@ export class Game {
         waveBtn.blur();
       });
     }
+    const speedBtn = document.getElementById('zs-btn-speed');
+    if (speedBtn) {
+      const SPEED_STEPS = [1, 2, 3, 5, 10];
+      speedBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        const idx = SPEED_STEPS.indexOf(this.zombieTimeScale || 1);
+        this.zombieTimeScale = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
+        this._syncZombieSurvivalHUD();
+        speedBtn.blur();
+      });
+    }
     const zoneToggleBtn = document.getElementById('zs-btn-toggle-zone');
     if (zoneToggleBtn) {
       zoneToggleBtn.addEventListener('click', (e) => {
@@ -1766,6 +1780,12 @@ export class Game {
       zoneToggleBtn.textContent = snap.showDeployZone ? 'ZONE 15M: ON' : 'ZONE 15M: OFF';
       zoneToggleBtn.className = `engine-btn ${snap.showDeployZone ? 'state-running' : 'state-idle'}`;
     }
+    const speedBtn = document.getElementById('zs-btn-speed');
+    if (speedBtn) {
+      const scale = this.zombieTimeScale || 1;
+      speedBtn.textContent = `${scale}X`;
+      speedBtn.className = `engine-btn ${scale > 1 ? 'state-running' : 'state-idle'}`;
+    }
 
     const ad = snap.airdrop;
     if (ad) {
@@ -1922,6 +1942,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
     this._emplacementHoldTimer = 0;
@@ -1942,6 +1963,7 @@ export class Game {
       this.gameMode = GAME_MODE.FIRING_RANGE;
     } else {
       this.gameMode = GAME_MODE.SIMULATION;
+    this.zombieTimeScale = 1;
     }
     this.firingRangePreset = ['natural', 'simulation'].includes(preset) ? preset : 'trench';
     this._cleanupBattleEntities();
@@ -2113,7 +2135,16 @@ export class Game {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
     try {
-      this._update(dt);
+      const speedSteps =
+        this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL &&
+        this.appState === 'PLAYING' &&
+        !this.pauseManager.isPaused &&
+        !this.isModalOverlayOpen()
+          ? Math.max(1, Math.min(10, Math.round(this.zombieTimeScale || 1)))
+          : 1;
+      for (let step = 0; step < speedSteps; step++) {
+        this._update(dt);
+      }
       // While paused the world is static: keep the last drawn frame instead of re-rasterizing it
       const frozen = this.appState === 'PLAYING' && this.pauseManager.isPaused;
       if (!frozen || !this._pausedFrameDrawn) {

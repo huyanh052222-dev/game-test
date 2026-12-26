@@ -789,7 +789,10 @@
         <span style="color: #f5c842; font-weight: 800;">GOLD: <strong id="zs-gold">20</strong></span>
         <span style="color: #e6eef5;">ZOMBIES: <strong id="zs-zombies-rem" style="color:#ff9c8a;">10</strong></span>
         <span style="color: #e6eef5;">SQUAD: <strong id="zs-squad">1 / 3</strong></span>
-        <button type="button" class="engine-btn state-running" id="zs-btn-wave" style="padding: 3px 12px; font-size: 10px;">START WAVE</button>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" class="engine-btn state-idle" id="zs-btn-speed" title="Tua nhanh thời gian (1X / 2X / 3X / 5X / 10X)" style="padding: 3px 10px; font-size: 10px; min-width: 48px;">1X</button>
+          <button type="button" class="engine-btn state-running" id="zs-btn-wave" style="padding: 3px 12px; font-size: 10px;">START WAVE</button>
+        </div>
       </div>
       <div class="zs-card-strip" id="zs-card-strip">
         <div class="zs-deploy-card zs-tip-wrap" id="zs-card-reg" data-zs-info="REGULAR">
