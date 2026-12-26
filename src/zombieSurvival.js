@@ -75,8 +75,8 @@ export const KATYUSHA_ROCKET_POOL_SIZE = 40;
 export const FLAMETHROWER_UNLOCK_WAVE = 5;
 export const FLAMETHROWER_COST = 150;
 export const MAX_FLAMETHROWERS = 5;
-export const FLAMETHROWER_RANGE_M = 5;
-export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 70px (5m)
+export const FLAMETHROWER_RANGE_M = 20;
+export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 280px (20m)
 export const FLAMETHROWER_DIRECT_DPS = 6;
 export const FLAMETHROWER_GROUND_DPS = 3;
 export const FLAMETHROWER_BURN_DURATION = 5.0;
@@ -2446,7 +2446,7 @@ export class ZombieSurvivalManager {
       s._flamePhase = (s._flamePhase || 0) + dt;
       if ((s._flameZoneCooldown || 0) > 0) s._flameZoneCooldown = Math.max(0, s._flameZoneCooldown - dt);
 
-      // Query zombies within 5m (70px) attack range
+      // Query zombies within 20m (280px) attack range
       const inRange = this.zombies.queryRadius(s.x, s.y, FLAMETHROWER_RANGE_PX);
       if (inRange.length === 0) {
         s._isFlaming = false;
@@ -2454,7 +2454,7 @@ export class ZombieSurvivalManager {
         continue;
       }
 
-      // Prioritize densest zombie cluster inside 5m cone without advancing into danger
+      // Prioritize densest zombie cluster inside 20m cone without advancing into danger
       let bestTarget = inRange[0];
       let bestScore = -1;
       for (let a = 0; a < inRange.length; a++) {
@@ -2485,7 +2485,7 @@ export class ZombieSurvivalManager {
       s._isFlaming = true;
       s.aiState = 'FIRING';
 
-      // Direct 6 HP/sec flame damage to all zombies in 5m cone
+      // Direct 6 HP/sec flame damage to all zombies in 20m cone
       const directDmg = FLAMETHROWER_DIRECT_DPS * dt;
       for (let k = 0; k < inRange.length; k++) {
         const z = inRange[k];
