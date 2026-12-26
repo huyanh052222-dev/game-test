@@ -1271,7 +1271,7 @@ export class Game {
           e.stopPropagation();
           if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
           this.zombieSurvival.buildTool = this.zombieSurvival.buildTool === tool ? null : tool;
-          const parentCard = btn.closest?.('.zs-deploy-card');
+          const parentCard = btn.closest?.('.zs-deploy-card, .zs-side-block');
           if (parentCard?.id) this._zsDismissedNewCards?.add(parentCard.id);
           this.zombieSurvival.trenchDragStart = null;
           this.zombieSurvival.wireDragStart = null;
@@ -1726,6 +1726,23 @@ export class Game {
       }
     }
 
+    const syncNewUnlockBadge = (el, shouldShow) => {
+      if (!el) return;
+      const isNew = Boolean(shouldShow && el.id && !this._zsDismissedNewCards?.has(el.id));
+      el.classList.toggle('is-newly-unlocked', isNew);
+      let newBadge = el.querySelector('.zs-card-new-badge');
+      if (isNew) {
+        if (!newBadge) {
+          newBadge = document.createElement('span');
+          newBadge.className = 'zs-card-new-badge';
+          newBadge.textContent = 'NEW';
+          el.appendChild(newBadge);
+        }
+      } else if (newBadge) {
+        newBadge.remove();
+      }
+    };
+
     const setCardState = (cardId, btnId, badgeId, tool, { unlocked = true, unlockWave = 1, affordable = true, capped = false, badgeText = '', btnLabel = 'SELECT', activeLabel = 'ACTIVE' } = {}) => {
       const card = document.getElementById(cardId);
       const btn = document.getElementById(btnId);
@@ -1740,25 +1757,7 @@ export class Game {
         card.classList.toggle('is-locked', !unlocked);
         card.classList.toggle('is-capped', unlocked && capped);
         card.classList.toggle('is-no-gold', unlocked && !capped && !affordable);
-
-        const isNew = Boolean(
-          unlocked &&
-          unlockWave > 1 &&
-          snap.wave === unlockWave &&
-          !this._zsDismissedNewCards?.has(cardId)
-        );
-        card.classList.toggle('is-newly-unlocked', isNew);
-        let newBadge = card.querySelector('.zs-card-new-badge');
-        if (isNew) {
-          if (!newBadge) {
-            newBadge = document.createElement('span');
-            newBadge.className = 'zs-card-new-badge';
-            newBadge.textContent = 'NEW';
-            card.appendChild(newBadge);
-          }
-        } else if (newBadge) {
-          newBadge.remove();
-        }
+        syncNewUnlockBadge(card, unlocked && unlockWave > 1 && snap.wave === unlockWave);
       }
       if (btn) {
         btn.disabled = !enabled;
@@ -1774,7 +1773,10 @@ export class Game {
     const airSupBlock = document.getElementById('zs-air-support-block');
     const airSupStatusEl = document.getElementById('zs-air-support-status');
     const airSupBtnEl = document.getElementById('zs-btn-air-support');
-    if (airSupBlock) airSupBlock.classList.toggle('is-locked', !snap.airSupportUnlocked);
+    if (airSupBlock) {
+      airSupBlock.classList.toggle('is-locked', !snap.airSupportUnlocked);
+      syncNewUnlockBadge(airSupBlock, snap.airSupportUnlocked && snap.wave === 5);
+    }
     if (airSupStatusEl) {
       airSupStatusEl.textContent = !snap.airSupportUnlocked
         ? 'W5+'
@@ -1797,6 +1799,7 @@ export class Game {
     if (artBlock) {
       artBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
       artBlock.classList.toggle('is-locked', !snap.artilleryUnlocked);
+      syncNewUnlockBadge(artBlock, snap.artilleryUnlocked && snap.wave === 3);
     }
     if (artUpgBadge) {
       const showUpgradeBadge = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded;
@@ -1820,6 +1823,7 @@ export class Game {
     if (katBlock) {
       katBlock.classList.toggle('is-cooldown', katOnCd);
       katBlock.classList.toggle('is-locked', !snap.katyushaUnlocked);
+      syncNewUnlockBadge(katBlock, snap.katyushaUnlocked && snap.wave === 5);
     }
     if (katStatusEl) {
       katStatusEl.textContent = !snap.katyushaUnlocked

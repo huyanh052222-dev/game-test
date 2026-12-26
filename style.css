@@ -2728,7 +2728,9 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   display: none !important;
 }
 
-.zs-deploy-card.is-newly-unlocked {
+.zs-deploy-card.is-newly-unlocked,
+.zs-side-block.is-newly-unlocked {
+  position: relative;
   overflow: visible;
   border-color: #f5c842;
   animation: zsNewCardSparkle 1.3s ease-in-out infinite;
