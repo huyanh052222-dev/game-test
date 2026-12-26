@@ -2682,10 +2682,10 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  gap: 6px;
+  gap: 8px;
   overflow-x: auto;
-  overflow-y: hidden;
-  padding-bottom: 2px;
+  overflow-y: visible;
+  padding: 10px 6px 4px 2px;
   scrollbar-width: thin;
   scrollbar-color: rgba(155, 200, 232, 0.35) transparent;
 }
