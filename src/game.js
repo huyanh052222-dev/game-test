@@ -1575,8 +1575,6 @@ export class Game {
     setText('zs-soldiers-lost', String(snap.soldiersLost || 0));
     setText('zs-gold', String(snap.gold));
     setText('zs-squad', `${snap.squadAlive} / ${snap.squadMax}`);
-    setText('zs-grenade-count', `${snap.grenadesTotal}/${snap.grenadesMax}`);
-    setText('zs-grenade-skill-status', snap.grenadeUnlocked ? 'ACTIVE (W3+)' : 'LOCKED (W3+)');
     const towerNote = snap.selectedWatchtower
       ? `WATCHTOWER: ${snap.selectedWatchtower.hp}/${snap.selectedWatchtower.maxHp} HP (${snap.selectedWatchtower.statusLabel})`
       : (snap.mortarTooCloseCount > 0 ? 'MORTAR: TARGET TOO CLOSE (0–20M DEAD ZONE)' : '');
