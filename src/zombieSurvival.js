@@ -24,6 +24,18 @@ export const SOLDIER_GRENADE_COOLDOWN = 12.0;
 export const SOLDIER_GRENADE_CHECK_INTERVAL = 2.0;
 export const BARBED_WIRE_LEN_M = 10;
 export const BARBED_WIRE_LEN_PX = BARBED_WIRE_LEN_M * ZS_PX_PER_METER; // 140px
+export const BARBED_WIRE_DPS = 4;
+export const MINE_COST = 120;
+export const MINE_SPACING_M = 7;
+export const MINE_SPACING_PX = MINE_SPACING_M * ZS_PX_PER_METER; // 98px (7m)
+export const MINE_BLAST_RADIUS_M = 5;
+export const MINE_BLAST_RADIUS_PX = MINE_BLAST_RADIUS_M * ZS_PX_PER_METER; // 70px (5m)
+export const MINE_TRIGGER_RADIUS_PX = 18;
+export const MINE_DAMAGE_MULT = 0.60;
+
+export function computeArtilleryHEDamage(distPx, blastRadiusPx = ARTILLERY_RADIUS_PX) {
+  return Math.max(45, 165 * (1 - distPx / (blastRadiusPx * 1.45)));
+}
 export const MAX_REGULAR_SOLDIERS = 40;
 export const MAX_PPSH_SOLDIERS = 20;
 export const MAX_WATCHTOWERS = 4;
@@ -381,6 +393,17 @@ export function getDeployItemInfo(key, wave = 1) {
         ['Unlock & Cap', `Wave 0${MORTAR_UNLOCK_WAVE}+ • Max ${MAX_MORTAR_TEAMS} teams • 2-man crew`],
         ['Range & Shells', `${MORTAR_MIN_RANGE_M}m–${MORTAR_MAX_RANGE_M}m (0–20m Dead Zone) • ${MORTAR_INITIAL_SHELLS} HE shells (8s CD, ${MORTAR_BLAST_RADIUS_M}m blast).`],
         ['Crew Rule', 'Nearby allies can replace fallen crew (-25% accuracy); switches to Rifle+Pistol when out of shells.'],
+      ],
+    },
+    MINEFIELD: {
+      key: 'MINEFIELD',
+      title: 'ANTI-PERSONNEL MINEFIELD',
+      category: 'EXPLOSIVE TRAP',
+      cost: `${MINE_COST} Gold / mine`,
+      accentColor: '#e6b86a',
+      rows: [
+        ['Placement', `Drag-to-deploy line • 1 mine every ${MINE_SPACING_M}m (${MINE_COST}G/mine)`],
+        ['Detonation', `Single-use • ${MINE_BLAST_RADIUS_M}m HE blast (60% Artillery damage, zombies only, no friendly fire).`],
       ],
     },
   };
@@ -783,7 +806,7 @@ export class ZombiePool {
         const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
         z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * armorMax));
       }
-      if (particles && kind !== 'flame') {
+      if (particles && kind !== 'flame' && kind !== 'wire') {
         particles.spawnBloodSplatter?.(hx, hy, angle, z.hp <= 0 ? 5 : 2);
       }
     }
@@ -1132,6 +1155,7 @@ export class ZombiePool {
             detonatedOnWire = true;
           } else {
             z.wireSlowTimer = 5.0;
+            z.takeDamage(BARBED_WIRE_DPS * dt, null, z.x, z.y, z.angle, 'wire', null);
           }
           break;
         }
@@ -1560,6 +1584,7 @@ export class ZombieSurvivalManager {
     this.foxholes = [];
     this.trenches = [];
     this.barbedWires = [];
+    this.mines = [];
     this.watchtowers = [];
     this.craters = [];
     this.deadTrees = [];
@@ -1573,6 +1598,7 @@ export class ZombieSurvivalManager {
     this.buildTool = null;
     this.trenchDragStart = null;
     this.wireDragStart = null;
+    this.mineDragStart = null;
     this.airSupportDragStart = null;
     this.airSupportDragEnd = null;
     this.katyushaDragStart = null;
@@ -1691,10 +1717,12 @@ export class ZombieSurvivalManager {
     this.foxholes = [];
     this.trenches = [];
     this.barbedWires = [];
+    this.mines = [];
     this.watchtowers = [];
     this.buildTool = null;
     this.trenchDragStart = null;
     this.wireDragStart = null;
+    this.mineDragStart = null;
     this.showDeployZone = true;
     this.airdrop = null;
     this.lastDeliveredRounds = 0;
@@ -2923,6 +2951,36 @@ export class ZombieSurvivalManager {
       if (!this.economy.canAfford(cost)) return { ok: false, reason: `NEED ${cost}G`, cost, lengthM };
       return { ok: true, reason: '', cost, lengthM };
     }
+    if (tool === 'MINEFIELD') {
+      const { lenPx, lengthM, points, count, cost } = this.computeMinefieldPoints(x, y, x2, y2);
+      if (lenPx < 10 || count <= 0) {
+        return { ok: false, reason: 'DRAG TO LAY MINES', cost: 0, count: 0, lengthM: 0, points: [] };
+      }
+      if (count > 30) {
+        return { ok: false, reason: 'MAX 30 MINES PER LINE', cost, count, lengthM, points };
+      }
+      const W = CONFIG.WORLD.WIDTH;
+      const H = CONFIG.WORLD.HEIGHT;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (pt.x < 30 || pt.x > W - 30 || pt.y < 30 || pt.y > H - 30) {
+          return { ok: false, reason: 'OUT OF BOUNDS', cost, count, lengthM, points };
+        }
+        if (this._isPointBlockedByObstacle(pt.x, pt.y, 10, [])) {
+          return { ok: false, reason: 'BLOCKED BY OBSTACLE', cost, count, lengthM, points };
+        }
+        for (const m of this.mines) {
+          if (!m.triggered && Math.hypot(m.x - pt.x, m.y - pt.y) < 20) {
+            return { ok: false, reason: 'OVERLAPS EXISTING MINE', cost, count, lengthM, points };
+          }
+        }
+      }
+      if (!this.economy.canAfford(cost)) {
+        const short = Math.max(1, cost - this.economy.gold);
+        return { ok: false, reason: `NEED ${cost}G (SHORT ${short}G)`, cost, count, lengthM, points };
+      }
+      return { ok: true, reason: '', cost, count, lengthM, points };
+    }
     if (tool === 'WATCHTOWER') {
       if (this.watchtowers.filter((w) => !w.destroyed).length >= MAX_WATCHTOWERS) {
         return { ok: false, reason: `WATCHTOWER LIMIT (${MAX_WATCHTOWERS}/${MAX_WATCHTOWERS})`, cost: WATCHTOWER_COST };
@@ -3374,6 +3432,97 @@ export class ZombieSurvivalManager {
     const x2 = x + Math.cos(angle) * half;
     const y2 = y + Math.sin(angle) * half;
     return this.placeBarbedWireLine(x1, y1, x2, y2);
+  }
+
+  computeMinefieldPoints(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenPx = Math.hypot(dx, dy);
+    const lengthM = Math.round(lenPx / ZS_PX_PER_METER);
+    if (lenPx < 10) {
+      return { lenPx, lengthM: 0, points: [], count: 0, cost: 0 };
+    }
+    const ux = dx / lenPx;
+    const uy = dy / lenPx;
+    const steps = Math.floor(lenPx / MINE_SPACING_PX);
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      points.push({
+        x: x1 + ux * i * MINE_SPACING_PX,
+        y: y1 + uy * i * MINE_SPACING_PX,
+      });
+    }
+    const count = points.length;
+    return { lenPx, lengthM, points, count, cost: count * MINE_COST };
+  }
+
+  placeMinefieldLine(x1, y1, x2, y2) {
+    const chk = this.validatePlacement('MINEFIELD', x1, y1, [], x2, y2);
+    if (!chk.ok) {
+      if (chk.reason) this._notify(chk.reason);
+      return null;
+    }
+    if (!this.economy.spend(chk.cost)) {
+      const short = Math.max(1, chk.cost - this.economy.gold);
+      this._notify(`NEED ${chk.cost}G (SHORT ${short}G)`);
+      return null;
+    }
+    const created = [];
+    for (const pt of chk.points) {
+      const mine = {
+        id: `mine_${this._nextStructId++}`,
+        x: pt.x,
+        y: pt.y,
+        radius: MINE_TRIGGER_RADIUS_PX,
+        blastRadius: MINE_BLAST_RADIUS_PX,
+        triggered: false,
+      };
+      this.mines.push(mine);
+      created.push(mine);
+    }
+    this._notify(`MINEFIELD LAID: ${created.length} MINES (-${chk.cost}G)`);
+    return created;
+  }
+
+  _updateMines(particles = null, sound = null, camera = null) {
+    if (!this.mines || this.mines.length === 0) return;
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      if (!m || m.triggered) {
+        this.mines.splice(i, 1);
+        continue;
+      }
+      const triggerHits = this.zombies.queryRadius(m.x, m.y, m.radius);
+      let hasAliveTrigger = false;
+      for (let t = 0; t < triggerHits.length; t++) {
+        if (triggerHits[t] && triggerHits[t].alive) {
+          hasAliveTrigger = true;
+          break;
+        }
+      }
+      if (!hasAliveTrigger) continue;
+
+      // Single-use detonation: mark & remove before applying splash damage
+      m.triggered = true;
+      this.mines.splice(i, 1);
+
+      const blastHits = this.zombies.queryRadius(m.x, m.y, m.blastRadius);
+      for (let k = 0; k < blastHits.length; k++) {
+        const z = blastHits[k];
+        if (!z || !z.alive) continue;
+        const dImpact = Math.hypot(z.x - m.x, z.y - m.y);
+        if (dImpact > m.blastRadius) continue;
+        const dmg = computeArtilleryHEDamage(dImpact, m.blastRadius) * MINE_DAMAGE_MULT;
+        z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - m.y, z.x - m.x), 'he');
+      }
+
+      this._stampGroundMark('GRENADE', m.x, m.y, 0);
+      this._spawnFlashGlow(m.x, m.y, 95, 0.30);
+      particles?.spawnSoilExplosion?.(m.x, m.y, 0.95);
+      particles?.spawnSmokeCloud?.(m.x, m.y, 12, 34, 2.8, 0.65, 72);
+      camera?.addShake?.(3.5);
+      sound?.playExplosion?.();
+    }
   }
 
   computeAirSupportParams(startX, startY, endX, endY) {
@@ -4548,7 +4697,7 @@ export class ZombieSurvivalManager {
             b.barrageHitZones.set(z.id, b.zoneIndex);
           }
           const dImpact = Math.hypot(z.x - b.x, z.y - b.y);
-          const dmg = Math.max(45, 165 * (1 - dImpact / (ARTILLERY_RADIUS_PX * 1.45)));
+          const dmg = computeArtilleryHEDamage(dImpact, ARTILLERY_RADIUS_PX);
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - b.y, z.x - b.x), 'he');
         }
         this._stampGroundMark('ARTILLERY', b.x, b.y, 0);
@@ -4591,6 +4740,9 @@ export class ZombieSurvivalManager {
         }
       }
     }
+
+    // Update single-use landmines (detonate on zombie contact, 5m HE = 60% Artillery)
+    this._updateMines(particles, sound, camera);
 
     // Throttled trench slot assignment (event-driven + 0.8s fallback; zero per-frame full trench scan)
     this._trenchSyncTimer -= dt;
@@ -4990,6 +5142,31 @@ export class ZombieSurvivalManager {
         ctx.fill();
         if (clamped >= half) break;
       }
+      ctx.restore();
+    }
+
+    // 5a-2. Active Anti-Personnel Landmines (single-use HE traps)
+    for (let i = 0; i < this.mines.length; i++) {
+      const m = this.mines[i];
+      if (!m || m.triggered) continue;
+      if (viewBounds && (m.x + 16 < viewBounds.minX || m.x - 16 > viewBounds.maxX || m.y + 16 < viewBounds.minY || m.y - 16 > viewBounds.maxY)) continue;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.fillStyle = 'rgba(12, 16, 20, 0.38)';
+      ctx.beginPath();
+      ctx.arc(1.5, 1.5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3f4a36';
+      ctx.strokeStyle = '#1b2017';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#d99b38';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -5745,6 +5922,53 @@ export class ZombieSurvivalManager {
             mouseWorld.x + 14,
             mouseWorld.y - 12
           );
+        }
+      } else if (this.buildTool === 'MINEFIELD') {
+        if (this.mineDragStart) {
+          const sx = this.mineDragStart.x;
+          const sy = this.mineDragStart.y;
+          const chk = this.validatePlacement('MINEFIELD', sx, sy, infantry, mouseWorld.x, mouseWorld.y);
+          ctx.save();
+          ctx.strokeStyle = chk.ok ? 'rgba(230, 184, 106, 0.85)' : 'rgba(224, 88, 78, 0.90)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(mouseWorld.x, mouseWorld.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (const pt of chk.points) {
+            ctx.fillStyle = chk.ok ? 'rgba(230, 184, 106, 0.14)' : 'rgba(224, 88, 78, 0.14)';
+            ctx.strokeStyle = chk.ok ? 'rgba(230, 184, 106, 0.45)' : 'rgba(224, 88, 78, 0.45)';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, MINE_BLAST_RADIUS_PX, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = chk.ok ? '#f5c842' : '#ff6b6b';
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.fillStyle = chk.ok ? '#13261a' : '#7a1919';
+          ctx.font = '700 12px monospace';
+          ctx.fillText(
+            `${chk.count} MINES • ${chk.cost}G${chk.ok ? '' : ' (' + chk.reason + ')'}`,
+            mouseWorld.x + 14,
+            mouseWorld.y - 12
+          );
+        } else {
+          ctx.strokeStyle = 'rgba(230, 184, 106, 0.92)';
+          ctx.fillStyle = 'rgba(230, 184, 106, 0.22)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(mouseWorld.x, mouseWorld.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#13261a';
+          ctx.font = '700 11px monospace';
+          ctx.fillText('DRAG TO LAY MINES (120G / 7M)', mouseWorld.x + 14, mouseWorld.y - 10);
         }
       } else if (this.buildTool === 'WATCHTOWER') {
         const chk = this.validatePlacement('WATCHTOWER', mouseWorld.x, mouseWorld.y, infantry);

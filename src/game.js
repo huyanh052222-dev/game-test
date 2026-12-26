@@ -1194,6 +1194,7 @@ export class Game {
       ['zs-btn-artillery', 'ARTILLERY'],
       ['zs-btn-air-support', 'AIR_SUPPORT'],
       ['zs-btn-katyusha', 'KATYUSHA'],
+      ['zs-btn-minefield', 'MINEFIELD'],
     ];
     for (const [id, tool] of toolBtns) {
       const btn = document.getElementById(id);
@@ -1204,6 +1205,7 @@ export class Game {
           this.zombieSurvival.buildTool = this.zombieSurvival.buildTool === tool ? null : tool;
           this.zombieSurvival.trenchDragStart = null;
           this.zombieSurvival.wireDragStart = null;
+          this.zombieSurvival.mineDragStart = null;
           this.zombieSurvival.airSupportDragStart = null;
           this.zombieSurvival.airSupportDragEnd = null;
           this.zombieSurvival.katyushaDragStart = null;
@@ -1358,6 +1360,7 @@ export class Game {
         this.zombieSurvival.buildTool = null;
         this.zombieSurvival.trenchDragStart = null;
         this.zombieSurvival.wireDragStart = null;
+        this.zombieSurvival.mineDragStart = null;
         this.zombieSurvival.airSupportDragStart = null;
         this.zombieSurvival.airSupportDragEnd = null;
         this.zombieSurvival.katyushaDragStart = null;
@@ -1398,6 +1401,8 @@ export class Game {
       } else if (tool === 'BARBED_WIRE') {
         const snapped = this.zombieSurvival.snapWireStart(mw.x, mw.y);
         this.zombieSurvival.wireDragStart = { x: snapped.x, y: snapped.y };
+      } else if (tool === 'MINEFIELD') {
+        this.zombieSurvival.mineDragStart = { x: mw.x, y: mw.y };
       } else if (tool === 'ARTILLERY') {
         this.zombieSurvival.triggerArtilleryStrike(mw.x, mw.y, this.particles, this.sound, this.camera);
         this.zombieSurvival.buildTool = null;
@@ -1421,6 +1426,14 @@ export class Game {
         this.zombieSurvival.wireDragStart = null;
         if (Math.hypot(mw.x - st.x, mw.y - st.y) >= 10) {
           this.zombieSurvival.placeBarbedWireLine(st.x, st.y, mw.x, mw.y);
+        }
+        this._syncZombieSurvivalHUD();
+      } else if (this.zombieSurvival.buildTool === 'MINEFIELD' && this.zombieSurvival.mineDragStart) {
+        const mw = this.camera.screenToWorld(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+        const st = this.zombieSurvival.mineDragStart;
+        this.zombieSurvival.mineDragStart = null;
+        if (Math.hypot(mw.x - st.x, mw.y - st.y) >= 10) {
+          this.zombieSurvival.placeMinefieldLine(st.x, st.y, mw.x, mw.y);
         }
         this._syncZombieSurvivalHUD();
       }
@@ -1732,6 +1745,14 @@ export class Game {
       katBtnEl.textContent = !snap.katyushaUnlocked
         ? 'LOCKED (W5+)'
         : (katOnCd ? `COOLDOWN ${Math.ceil(snap.katyushaCooldown)}S` : (snap.buildTool === 'KATYUSHA' ? 'DRAG ON MAP...' : 'KATYUSHA'));
+    }
+
+    const mineBtnEl = document.getElementById('zs-btn-minefield');
+    if (mineBtnEl) {
+      const mineActive = snap.buildTool === 'MINEFIELD';
+      mineBtnEl.disabled = snap.gold < 120 && !mineActive;
+      mineBtnEl.className = `engine-btn ${mineActive ? 'state-running' : 'state-idle'}`;
+      mineBtnEl.textContent = mineActive ? 'DRAG ON MAP...' : (snap.gold < 120 ? 'NEED 120G' : 'MINEFIELD (120G)');
     }
 
     const regCapReached = snap.regularAlive >= snap.regularMax;
@@ -2252,6 +2273,7 @@ export class Game {
         this.zombieSurvival.buildTool = null;
         this.zombieSurvival.trenchDragStart = null;
         this.zombieSurvival.wireDragStart = null;
+        this.zombieSurvival.mineDragStart = null;
         this._syncZombieSurvivalHUD();
       } else if (this.reinforcementMenuOpen) {
         this._closeReinforcementMenu();
@@ -2298,6 +2320,7 @@ export class Game {
         this.zombieSurvival.buildTool = null;
         this.zombieSurvival.trenchDragStart = null;
         this.zombieSurvival.wireDragStart = null;
+        this.zombieSurvival.mineDragStart = null;
         this._syncZombieSurvivalHUD();
       } else if (this.reinforcementMenuOpen) {
         this._closeReinforcementMenu();
