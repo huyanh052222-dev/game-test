@@ -371,7 +371,7 @@ export class MenuController {
 
   _renderMainMenu() {
     return `
-      <div class="pc-menu-version-tag pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản" aria-label="Game Version">v.1.1.3be (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3be</span> (Phiên bản 1 - beta)</div>
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
@@ -424,7 +424,7 @@ export class MenuController {
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">VER 1.1.3be • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
+        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3be</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -742,7 +742,7 @@ export class MenuController {
               <div class="pc-credits-star">★ ★ ★</div>
               <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
               <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
-              <div class="pc-credits-ver pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">v.1.1.3be (Phiên bản 1 - beta)</div>
+              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3be</span> (Phiên bản 1 - beta)</div>
             </div>
 
             <div class="pc-credits-block">

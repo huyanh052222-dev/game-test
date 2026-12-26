@@ -3310,13 +3310,13 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
 /* Clickable Version Tags & Changelog Modal */
 .pc-version-clickable {
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
 }
 
 .pc-version-clickable:hover {
   color: #f5c842 !important;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .pc-changelog-modal {
