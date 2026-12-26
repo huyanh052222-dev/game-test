@@ -308,6 +308,7 @@ export class MenuController {
     }
     if (this.carouselBadgeEl) {
       const hideBadge =
+        screen === MENU_SCREEN.ABOUT ||
         screen === MENU_SCREEN.PAUSE ||
         screen === MENU_SCREEN.PAUSE_CONFIRM_MAIN ||
         screen === MENU_SCREEN.GAME_OVER ||
