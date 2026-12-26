@@ -11,6 +11,106 @@ import {
   CAMPAIGN_MISSIONS,
 } from './menuState.js?v=26';
 
+const VERSION_CHANGELOG = [
+  {
+    ver: '1.1.3be',
+    latest: true,
+    items: [
+      'Điều chỉnh lại cân bằng game mode, xuất hiện loại mìn chống zombie!',
+      'Tinh chỉnh lại giao diện mới cho game mode, phát triển mini map trở nên thuận tiện sử dụng hơn bao giờ hết.',
+    ],
+  },
+  {
+    ver: '1.1.3ba',
+    items: ['Điều chỉnh cân bằng game mode.'],
+  },
+  {
+    ver: '1.1.3b',
+    items: ['Phát triển thêm các loại zombie mới và các loại hỗ trợ mới, game mode đã không còn dễ!'],
+  },
+  {
+    ver: '1.1.3ad',
+    items: ['Phát triển lại giao diện game mode và giao diện menu mới tinh gọn hơn!'],
+  },
+  {
+    ver: '1.1.3ac',
+    items: ['Phát triển pháo binh hỗ trợ, máy bay, tiếp tế, binh lính mới!'],
+  },
+  {
+    ver: '1.1.3ab',
+    items: ['Phát triển cơ chế chiến hào, hành vi, tháp canh và nhiều hơn thế!'],
+  },
+  {
+    ver: '1.1.3a',
+    items: ['Chúc mừng giáng sinh với chế độ chơi Zombie!'],
+  },
+  {
+    ver: '1.1.2ba',
+    items: ['Cải thiện chất lượng môi trường, đổi tên game mới!'],
+  },
+  {
+    ver: '1.1.2b',
+    items: ['Cải thiện đồ hoạ trở nên chân thật hơn, chiến trường khói lửa hơn.'],
+  },
+  {
+    ver: '1.1.2af',
+    items: ['Phát triển cơ chế tác chiến của mô phỏng, cơ chế thay nhau sử dụng vũ khí.'],
+  },
+  {
+    ver: '1.1.2ae',
+    items: ['Phát triển phòng mô phỏng với nhiều loại môi trường, trường hợp khác nhau.'],
+  },
+  {
+    ver: '1.1.2ad',
+    items: ['Phát triển súng máy Dhsk 12 ly 7, pháo binh.'],
+  },
+  {
+    ver: '1.1.2ac',
+    items: ['Phát triển cơ chế điều khiển lính.'],
+  },
+  {
+    ver: '1.1.2ab',
+    items: ['Tạo loại chế độ game mới với tử thủ chiến hào với sự tấn công của phe Đức.'],
+  },
+  {
+    ver: '1.1.2a',
+    items: ['Tạo cơ chế gọi đồng minh bao gồm tăng và nhóm binh lính.'],
+  },
+  {
+    ver: '1.1.1db',
+    items: ['Phát triển binh lính Liên Xô với Morsin!'],
+  },
+  {
+    ver: '1.1.1da',
+    items: ['Phát triển hành vi của binh lính được chi tiết hơn, nói chuyện với nhau!'],
+  },
+  {
+    ver: '1.1.1d',
+    items: [
+      'Phát triển hành vi của binh lính đã biết trốn sau xe đồng minh, bắn trả về phe địch.',
+      'Cơ chế nổ tung binh lính, hoạt ảnh của binh lính và xe tăng, đồ hoạ được nâng cấp.',
+    ],
+  },
+  {
+    ver: '1.1.1c',
+    items: [
+      'Phát triển map mới, map môi trường demo, chiến hào cơ bản.',
+      'Cơ chế loại đạn HE, đạn pháo tương tác với chiến hào, cơ chế nảy đạn.',
+    ],
+  },
+  {
+    ver: '1.1.1b',
+    items: [
+      'Xuất hiện xe tăng Panzer III và binh lính Đức.',
+      'Điều chỉnh lại cơ chế xích và tốc độ xe tăng theo số máy, cơ chế mô đun trên xe tăng, âm thanh xe tăng chân thật hơn.',
+    ],
+  },
+  {
+    ver: '1.1.1a',
+    items: ['Deploy lần đầu tiên với chế độ T-34-85, điều khiển cơ bản, các loại đạn pháo, súng máy trên xe tăng.'],
+  },
+];
+
 export class MenuController {
   constructor(menuState, callbacks = {}) {
     this.state = menuState;
@@ -158,6 +258,9 @@ export class MenuController {
           this.state.resetProgress();
           this.render();
           break;
+        case 'open-changelog':
+          this._openChangelogModal();
+          break;
         default:
           break;
       }
@@ -268,7 +371,7 @@ export class MenuController {
 
   _renderMainMenu() {
     return `
-      <div class="pc-menu-version-tag" aria-label="Game Version">v.1.1.3be (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản" aria-label="Game Version">v.1.1.3be (Phiên bản 1 - beta)</div>
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
@@ -321,7 +424,7 @@ export class MenuController {
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer">VER 1.1.3be • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
+        <div class="pc-menu-footer pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">VER 1.1.3be • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -639,7 +742,7 @@ export class MenuController {
               <div class="pc-credits-star">★ ★ ★</div>
               <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
               <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
-              <div class="pc-credits-ver">v.1.1.3be (Phiên bản 1 - beta)</div>
+              <div class="pc-credits-ver pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">v.1.1.3be (Phiên bản 1 - beta)</div>
             </div>
 
             <div class="pc-credits-block">
@@ -816,6 +919,59 @@ export class MenuController {
         </nav>
       </div>
     `;
+  }
+
+  _openChangelogModal() {
+    if (!this.overlayEl) return;
+    let modal = document.getElementById('pc-changelog-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pc-changelog-modal';
+      modal.className = 'pc-changelog-modal';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'Version Changelog');
+      const rowsHtml = VERSION_CHANGELOG.map((entry) => {
+        const bullets = entry.items.map((line) => `<li>${line}</li>`).join('');
+        return `
+          <div class="pc-changelog-entry ${entry.latest ? 'is-latest' : ''}">
+            <div class="pc-changelog-ver-row">
+              <span class="pc-changelog-ver">v.${entry.ver}</span>
+              ${entry.latest ? '<span class="pc-changelog-latest-pill">CURRENT</span>' : ''}
+            </div>
+            <ul class="pc-changelog-list">${bullets}</ul>
+          </div>
+        `;
+      }).join('');
+      modal.innerHTML = `
+        <div class="pc-changelog-dialog">
+          <div class="pc-changelog-header">
+            <div>
+              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.3be</div>
+              <h2 class="pc-changelog-title">NHẬT KÝ PHIÊN BẢN (VERSION LOG)</h2>
+            </div>
+            <button type="button" class="pc-changelog-close" id="pc-changelog-close" aria-label="Đóng">✕</button>
+          </div>
+          <div class="pc-changelog-body">${rowsHtml}</div>
+          <div class="pc-changelog-footer">
+            <button type="button" class="pc-menu-btn primary" id="pc-changelog-ok" style="min-width: 140px; justify-content: center;">
+              <span class="pc-btn-label">ĐÓNG (CLOSE)</span>
+            </button>
+          </div>
+        </div>
+      `;
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) this._closeChangelogModal();
+      });
+      modal.querySelector('#pc-changelog-close')?.addEventListener('click', () => this._closeChangelogModal());
+      modal.querySelector('#pc-changelog-ok')?.addEventListener('click', () => this._closeChangelogModal());
+      this.overlayEl.appendChild(modal);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  _closeChangelogModal() {
+    document.getElementById('pc-changelog-modal')?.classList.add('hidden');
   }
 
   _renderPauseConfirmMain() {

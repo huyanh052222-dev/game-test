@@ -3306,3 +3306,154 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   border-top: 1px solid rgba(155, 200, 232, 0.14);
   background: rgba(12, 17, 24, 0.7);
 }
+
+/* Clickable Version Tags & Changelog Modal */
+.pc-version-clickable {
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.pc-version-clickable:hover {
+  color: #f5c842 !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pc-changelog-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(6, 9, 13, 0.82);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.pc-changelog-modal.hidden {
+  display: none !important;
+}
+
+.pc-changelog-dialog {
+  width: min(680px, 95vw);
+  max-height: min(82vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 20, 17, 0.97);
+  border: 1.5px solid rgba(169, 204, 137, 0.55);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
+  overflow: hidden;
+  color: #dbe6d0;
+}
+
+.pc-changelog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: rgba(24, 32, 26, 0.96);
+  border-bottom: 1px solid rgba(169, 204, 137, 0.28);
+}
+
+.pc-changelog-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #a9cc89;
+  margin-bottom: 3px;
+}
+
+.pc-changelog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #f2f7ec;
+}
+
+.pc-changelog-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid rgba(169, 204, 137, 0.35);
+  background: transparent;
+  color: #b7c8a7;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.pc-changelog-close:hover {
+  border-color: #f5c842;
+  color: #f5c842;
+}
+
+.pc-changelog-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(169, 204, 137, 0.4) transparent;
+}
+
+.pc-changelog-entry {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(22, 29, 24, 0.85);
+  border: 1px solid rgba(132, 162, 122, 0.22);
+}
+
+.pc-changelog-entry.is-latest {
+  border-color: rgba(245, 200, 66, 0.65);
+  background: rgba(34, 38, 24, 0.92);
+}
+
+.pc-changelog-ver-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pc-changelog-ver {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #f5c842;
+  letter-spacing: 0.04em;
+}
+
+.pc-changelog-latest-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(245, 200, 66, 0.18);
+  border: 1px solid rgba(245, 200, 66, 0.65);
+  color: #ffe27a;
+}
+
+.pc-changelog-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #d6e2cb;
+}
+
+.pc-changelog-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 18px 14px;
+  border-top: 1px solid rgba(169, 204, 137, 0.2);
+  background: rgba(12, 16, 13, 0.85);
+}
