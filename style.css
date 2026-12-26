@@ -3025,3 +3025,206 @@ body.menu-active .hud-overlay > :not(#custom-battle-modal) {
   letter-spacing: 0.06em;
   color: #cbd5e1;
 }
+
+/* Artillery Corner Upgrade Badge (↑?) + "Update?" Mini Hover Popup */
+.zs-art-upg-badge {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  z-index: 6;
+  height: 22px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1.5px solid #f5c842;
+  background: linear-gradient(180deg, #3a3014 0%, #241d0b 100%);
+  color: #ffe27a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(245, 200, 66, 0.45);
+  animation: zsArtUpgPulse 1.8s ease-in-out infinite;
+}
+
+.zs-art-upg-badge.hidden {
+  display: none !important;
+}
+
+.zs-art-upg-badge:hover {
+  background: linear-gradient(180deg, #544419 0%, #33290e 100%);
+  transform: scale(1.07);
+}
+
+.zs-art-upg-mini-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(12, 17, 24, 0.96);
+  border: 1px solid rgba(245, 200, 66, 0.7);
+  color: #ffe27a;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+.zs-art-upg-badge:hover .zs-art-upg-mini-tip,
+.zs-art-upg-badge:focus-visible .zs-art-upg-mini-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes zsArtUpgPulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(245, 200, 66, 0.4); }
+  50% { box-shadow: 0 0 15px rgba(245, 200, 66, 0.85); }
+}
+
+/* Artillery Upgrade Large Modal */
+.zs-art-upg-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(6, 10, 15, 0.76);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.zs-art-upg-modal.hidden {
+  display: none !important;
+}
+
+.zs-art-upg-dialog {
+  width: min(470px, 94vw);
+  background: rgba(15, 21, 29, 0.97);
+  border: 1.5px solid rgba(245, 200, 66, 0.55);
+  border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+  color: #e2ecf5;
+}
+
+.zs-art-upg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: rgba(24, 33, 44, 0.95);
+  border-bottom: 1px solid rgba(245, 200, 66, 0.25);
+}
+
+.zs-art-upg-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f5c842;
+  margin-bottom: 2px;
+}
+
+.zs-art-upg-header h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #f4f8fc;
+}
+
+.zs-art-upg-close {
+  background: transparent;
+  border: 1px solid rgba(155, 200, 232, 0.3);
+  color: #b8cadb;
+  border-radius: 4px;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.zs-art-upg-close:hover {
+  border-color: #f5c842;
+  color: #ffe27a;
+}
+
+.zs-art-upg-body {
+  padding: 14px 16px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.zs-art-upg-preview {
+  flex: 0 0 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.zs-art-upg-price-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffe27a;
+  background: rgba(245, 200, 66, 0.14);
+  border: 1px solid rgba(245, 200, 66, 0.45);
+  border-radius: 4px;
+  padding: 4px 7px;
+  text-align: center;
+  width: 100%;
+}
+
+.zs-art-upg-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #c9d8e6;
+}
+
+.zs-art-upg-row strong {
+  color: #f0f6fc;
+}
+
+.zs-art-upg-row span {
+  color: #f5c842;
+  font-weight: 700;
+}
+
+.zs-art-upg-gold-line {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(155, 200, 232, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #a9c0d4;
+}
+
+.zs-art-upg-gold-line strong {
+  color: #f5c842;
+  font-family: var(--font-mono);
+}
+
+.zs-art-upg-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid rgba(155, 200, 232, 0.14);
+  background: rgba(12, 17, 24, 0.7);
+}

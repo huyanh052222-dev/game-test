@@ -175,6 +175,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    document.getElementById('zs-artillery-upgrade-modal')?.classList.add('hidden');
     this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
@@ -1212,14 +1213,40 @@ export class Game {
         });
       }
     }
-    const artUpgradeBtn = document.getElementById('zs-btn-artillery-upgrade');
-    if (artUpgradeBtn) {
-      artUpgradeBtn.addEventListener('click', (e) => {
+    const artUpgBadge = document.getElementById('zs-btn-artillery-upg-badge');
+    const artUpgModal = document.getElementById('zs-artillery-upgrade-modal');
+    const closeArtUpgModal = () => {
+      if (artUpgModal) artUpgModal.classList.add('hidden');
+    };
+    if (artUpgBadge && artUpgModal) {
+      artUpgBadge.addEventListener('pointerenter', () => {
+        this._hideZombieDeployTooltip?.();
+      });
+      artUpgBadge.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
-        this.zombieSurvival.buyArtilleryUpgrade();
+        this._hideZombieDeployTooltip?.();
+        artUpgModal.classList.remove('hidden');
         this._syncZombieSurvivalHUD();
-        artUpgradeBtn.blur();
+        artUpgBadge.blur();
+      });
+      artUpgModal.addEventListener('click', (e) => {
+        if (e.target === artUpgModal) closeArtUpgModal();
+      });
+      document.getElementById('zs-btn-art-upg-close')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeArtUpgModal();
+      });
+      document.getElementById('zs-btn-art-upg-cancel')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeArtUpgModal();
+      });
+      document.getElementById('zs-btn-art-upg-confirm')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
+        const ok = this.zombieSurvival.buyArtilleryUpgrade();
+        if (ok) closeArtUpgModal();
+        this._syncZombieSurvivalHUD();
       });
     }
     const resupplyBtn = document.getElementById('zs-btn-resupply');
@@ -1659,24 +1686,25 @@ export class Game {
         : (snap.airSupportCooldown > 0 ? `COOLDOWN ${Math.ceil(snap.airSupportCooldown)}S` : (snap.buildTool === 'AIR_SUPPORT' ? 'DRAG ON MAP...' : 'AIR SUPPORT'));
     }
 
-    const artUpgBlock = document.getElementById('zs-artillery-upgrade-block');
-    const artUpgStatusEl = document.getElementById('zs-artillery-upgrade-status');
-    const artUpgBtnEl = document.getElementById('zs-btn-artillery-upgrade');
-    if (artUpgBlock) artUpgBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
-    if (artUpgStatusEl) {
-      artUpgStatusEl.textContent = snap.artilleryUpgraded
-        ? 'UPGRADED'
-        : (!snap.artilleryUpgradeUnlocked ? 'W5+' : `${snap.artilleryUpgradeCost}G`);
-      artUpgStatusEl.style.color = snap.artilleryUpgraded ? '#a9cc89' : '#f5c842';
+    const artBlock = document.getElementById('zs-artillery-block');
+    const artUpgBadge = document.getElementById('zs-btn-artillery-upg-badge');
+    const artUpgModal = document.getElementById('zs-artillery-upgrade-modal');
+    const artUpgGoldEl = document.getElementById('zs-art-upg-modal-gold');
+    const artUpgConfirmBtn = document.getElementById('zs-btn-art-upg-confirm');
+    if (artBlock) artBlock.classList.toggle('is-upgraded', Boolean(snap.artilleryUpgraded));
+    if (artUpgBadge) {
+      const showUpgradeBadge = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded;
+      artUpgBadge.classList.toggle('hidden', !showUpgradeBadge);
     }
-    if (artUpgBtnEl) {
-      const canBuy = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded && snap.gold >= snap.artilleryUpgradeCost;
-      artUpgBtnEl.disabled = !canBuy;
-      artUpgBtnEl.className = `engine-btn ${snap.artilleryUpgraded ? 'state-running' : 'state-idle'}`;
-      if (snap.artilleryUpgraded) artUpgBtnEl.textContent = 'UPGRADED';
-      else if (!snap.artilleryUpgradeUnlocked) artUpgBtnEl.textContent = 'LOCKED (W5+)';
-      else if (snap.gold < snap.artilleryUpgradeCost) artUpgBtnEl.textContent = `LOCKED (${snap.artilleryUpgradeCost}G)`;
-      else artUpgBtnEl.textContent = `UPGRADE (${snap.artilleryUpgradeCost}G)`;
+    if (artUpgModal && !artUpgModal.classList.contains('hidden')) {
+      if (artUpgGoldEl) artUpgGoldEl.textContent = `${snap.gold} G`;
+      if (artUpgConfirmBtn) {
+        const canBuy = snap.artilleryUpgradeUnlocked && !snap.artilleryUpgraded && snap.gold >= snap.artilleryUpgradeCost;
+        artUpgConfirmBtn.disabled = !canBuy;
+        if (snap.artilleryUpgraded) artUpgConfirmBtn.textContent = 'UPGRADED';
+        else if (snap.gold < snap.artilleryUpgradeCost) artUpgConfirmBtn.textContent = `NEED ${snap.artilleryUpgradeCost}G`;
+        else artUpgConfirmBtn.textContent = `UPGRADE (${snap.artilleryUpgradeCost}G)`;
+      }
     }
 
     const katBlock = document.getElementById('zs-katyusha-block');
@@ -1940,6 +1968,7 @@ export class Game {
     this.artilleryGuns = [];
     this.zombieSurvival?.restoreWorldDimensions?.();
     this.zombieSurvival = new ZombieSurvivalManager();
+    document.getElementById('zs-artillery-upgrade-modal')?.classList.add('hidden');
     this.zombieTimeScale = 1;
     this.crewReplacement = new CrewReplacementManager();
     this._takenEmplacement = null;
@@ -2161,9 +2190,11 @@ export class Game {
   isModalOverlayOpen() {
     const settingsDrawer = document.getElementById('settings-drawer');
     const customModal = document.getElementById('custom-battle-modal');
+    const artUpgModal = document.getElementById('zs-artillery-upgrade-modal');
     const settingsOpen = Boolean(settingsDrawer && !settingsDrawer.classList.contains('hidden'));
     const customOpen = Boolean(customModal && !customModal.classList.contains('hidden'));
-    return Boolean(this.reinforcementMenuOpen || settingsOpen || customOpen);
+    const artUpgOpen = Boolean(artUpgModal && !artUpgModal.classList.contains('hidden'));
+    return Boolean(this.reinforcementMenuOpen || settingsOpen || customOpen || artUpgOpen);
   }
 
   _update(dt) {
@@ -2206,7 +2237,10 @@ export class Game {
     }
 
     if (escFresh) {
-      if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && this.zombieSurvival.buildTool) {
+      const artUpgModal = document.getElementById('zs-artillery-upgrade-modal');
+      if (artUpgModal && !artUpgModal.classList.contains('hidden')) {
+        artUpgModal.classList.add('hidden');
+      } else if (this.gameMode === GAME_MODE.ZOMBIE_SURVIVAL && this.zombieSurvival.buildTool) {
         this.zombieSurvival.buildTool = null;
         this.zombieSurvival.trenchDragStart = null;
         this.zombieSurvival.wireDragStart = null;
