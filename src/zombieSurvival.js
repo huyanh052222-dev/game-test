@@ -68,6 +68,16 @@ export const WAVE10_SUBWAVES = [
 ];
 export const SNIPER_PROMOTION_CHANCE = 0.35;
 export const DP27_PROMOTION_CHANCE = 0.35;
+export const PROMOTED_RESERVE_AMMO_MULT = 1.35;
+
+export function isPromotedSoldier(s) {
+  return Boolean(s && (s.zsRank === 'VETERAN' || s.zsRank === 'SNIPER' || s.zsRank === 'DP27' || s.zsUnitType === 'DP27'));
+}
+
+export function getEffectiveReserveCapacity(s) {
+  const baseReserve = s?.weaponCfg?.reserveDefault || 30;
+  return isPromotedSoldier(s) ? Math.round(baseReserve * PROMOTED_RESERVE_AMMO_MULT) : baseReserve;
+}
 export const ZOMBIE_DISCOVERY_DURATION = 20.0;
 export const AIRDROP_MIN_CARRIERS = 3;
 export const AIRDROP_CARRY_SPEED_MULT = 0.60; // 40% speed reduction while carrying crate
@@ -4241,11 +4251,12 @@ export class ZombieSurvivalManager {
       : defenders;
     for (const s of resupplyTargets) {
       const magAdd = Math.max(0, (s.weaponCfg?.magCapacity || 5) - (s.magAmmo || 0));
-      const resAdd = Math.max(0, (s.weaponCfg?.reserveDefault || 30) - (s.reserveAmmo || 0));
+      const targetReserve = getEffectiveReserveCapacity(s);
+      const resAdd = Math.max(0, targetReserve - (s.reserveAmmo || 0));
       roundsAdded += magAdd + resAdd;
       if (s.weaponCfg) {
         s.magAmmo = s.weaponCfg.magCapacity;
-        s.reserveAmmo = s.weaponCfg.reserveDefault;
+        s.reserveAmmo = targetReserve;
         s.usingBackupPistol = false;
       }
     }
@@ -4446,7 +4457,7 @@ export class ZombieSurvivalManager {
     let cap = 0;
     for (const s of living) {
       total += (s.magAmmo || 0) + (s.reserveAmmo || 0);
-      cap += (s.weaponCfg?.magCapacity || 5) + (s.weaponCfg?.reserveDefault || 30);
+      cap += (s.weaponCfg?.magCapacity || 5) + getEffectiveReserveCapacity(s);
     }
     return cap > 0 && total / cap < 0.3;
   }
@@ -4926,8 +4937,12 @@ export class ZombieSurvivalManager {
               s.zsRank = 'SNIPER';
               sniperPromotedThisWave += 1;
             }
+            const baseReserve = s.weaponCfg?.reserveDefault || 30;
+            const bonusRounds = Math.round(baseReserve * (PROMOTED_RESERVE_AMMO_MULT - 1));
+            s.reserveAmmo = Math.min(getEffectiveReserveCapacity(s), (s.reserveAmmo || 0) + bonusRounds);
+            if ((s.magAmmo || 0) > 0 || (s.reserveAmmo || 0) > 0) s.usingBackupPistol = false;
           } else if (s.zsUnitType === 'PPSH' && !s._zsPromoChecked) {
-            // 15% DP-27 Machine Gunner promotion applies ONLY to PPSh-41 gunners, checked once per soldier
+            // 35% DP-27 Machine Gunner promotion applies ONLY to PPSh-41 gunners, checked once per soldier
             s._zsPromoChecked = true;
             const dpRoll = s._zsPromoRollOverride !== undefined ? s._zsPromoRollOverride : Math.random();
             if (dpRoll < DP27_PROMOTION_CHANCE) {
@@ -4935,7 +4950,7 @@ export class ZombieSurvivalManager {
               s.zsRank = 'DP27';
               s.weaponCfg = RIFLE_WEAPONS.DP_27;
               s.magAmmo = RIFLE_WEAPONS.DP_27.magCapacity;
-              s.reserveAmmo = RIFLE_WEAPONS.DP_27.reserveDefault;
+              s.reserveAmmo = getEffectiveReserveCapacity(s);
               s.usingBackupPistol = false;
               s._combatTarget = null;
               s._combatTimer = 0;
