@@ -3130,7 +3130,7 @@ export class GermanSoldier {
           const jx = rifleMuzzle.x + 3;
           const jy = rifleMuzzle.y + 1.5;
           const pulse = 0.88 + Math.sin((this._flamePhase || 0) * 18) * 0.12;
-          const jetLen = 272 * pulse;
+          const jetLen = 408 * pulse;
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           const fGrad = ctx.createLinearGradient(jx, jy, jx + jetLen, jy);
@@ -3141,9 +3141,9 @@ export class GermanSoldier {
           ctx.fillStyle = fGrad;
           ctx.beginPath();
           ctx.moveTo(jx, jy - 2.5);
-          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy - 18 * pulse, jx + jetLen, jy - 28 * pulse);
-          ctx.lineTo(jx + jetLen, jy + 28 * pulse);
-          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy + 18 * pulse, jx, jy + 2.5);
+          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy - 22 * pulse, jx + jetLen, jy - 36 * pulse);
+          ctx.lineTo(jx + jetLen, jy + 36 * pulse);
+          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy + 22 * pulse, jx, jy + 2.5);
           ctx.closePath();
           ctx.fill();
           ctx.restore();

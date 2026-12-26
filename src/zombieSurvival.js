@@ -75,8 +75,8 @@ export const KATYUSHA_ROCKET_POOL_SIZE = 40;
 export const FLAMETHROWER_UNLOCK_WAVE = 5;
 export const FLAMETHROWER_COST = 150;
 export const MAX_FLAMETHROWERS = 5;
-export const FLAMETHROWER_RANGE_M = 20;
-export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 280px (20m)
+export const FLAMETHROWER_RANGE_M = 30;
+export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 420px (30m)
 export const FLAMETHROWER_DIRECT_DPS = 6;
 export const FLAMETHROWER_GROUND_DPS = 3;
 export const FLAMETHROWER_BURN_DURATION = 5.0;
@@ -367,7 +367,7 @@ export function getDeployItemInfo(key, wave = 1) {
       accentColor: '#ff9642',
       rows: [
         ['Unlock & Cap', `Wave 0${FLAMETHROWER_UNLOCK_WAVE}+ • Max ${MAX_FLAMETHROWERS} units on battlefield`],
-        ['Firepower', `${FLAMETHROWER_RANGE_M}m cone (${FLAMETHROWER_DIRECT_DPS} HP/s direct) + ${FLAMETHROWER_BURN_DURATION}s ground burn (${FLAMETHROWER_GROUND_DPS} HP/s).`],
+        ['Firepower', `${FLAMETHROWER_RANGE_M}m cone (${FLAMETHROWER_DIRECT_DPS} HP/s direct, slows burning zombies) + ${FLAMETHROWER_BURN_DURATION}s ground burn (${FLAMETHROWER_GROUND_DPS} HP/s).`],
         ['Tactics', 'Prioritizes dense zombie groups; holds safe firing range.'],
       ],
     },
@@ -490,6 +490,7 @@ export class ZombiePool {
         pistolHits: 0,
         heavyWounded: false,
         wireSlowTimer: 0,
+        burnSlowTimer: 0,
         hasHelmet: false,
         isEliteArmored: false,
         isEnhancedHelmet: false,
@@ -775,6 +776,9 @@ export class ZombiePool {
     } else {
       // HE / Artillery / Grenade / Flame area damage
       z.hp -= dmg;
+      if (kind === 'flame') {
+        z.burnSlowTimer = 0.6;
+      }
       if (z.isEliteArmored && z.maxHp > 0) {
         const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
         z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * armorMax));
@@ -815,6 +819,7 @@ export class ZombiePool {
       z.pistolHits = 0;
       z.heavyWounded = false;
       z.wireSlowTimer = 0;
+      z.burnSlowTimer = 0;
       z.hasHelmet = false;
       z.isEliteArmored = false;
       z.isEnhancedHelmet = false;
@@ -848,6 +853,7 @@ export class ZombiePool {
         z.pistolHits = 0;
         z.heavyWounded = false;
         z.wireSlowTimer = 0;
+        z.burnSlowTimer = 0;
         z._exploded = false;
         let forcedType = options?.forcedType || null;
         if (!forcedType) {
@@ -1104,6 +1110,9 @@ export class ZombiePool {
       if (z.wireSlowTimer > 0) {
         z.wireSlowTimer = Math.max(0, z.wireSlowTimer - dt);
       }
+      if (z.burnSlowTimer > 0) {
+        z.burnSlowTimer = Math.max(0, z.burnSlowTimer - dt);
+      }
 
       // Check contact with indestructible barbed wire -> 70% slow (0.30x speed) for 5.0s, refreshed on re-contact, non-stacking
       // Explosive Zombie: detonates on barbed wire contact and destroys wires within 5m
@@ -1161,7 +1170,8 @@ export class ZombiePool {
         uy /= uLen;
         const wireMult = z.wireSlowTimer > 0 ? 0.30 : 1.0;
         const woundMult = z.heavyWounded ? 0.70 : 1.0;
-        const effectiveMult = Math.min(wireMult, woundMult);
+        const burnMult = z.burnSlowTimer > 0 ? 0.50 : 1.0;
+        const effectiveMult = Math.min(wireMult, woundMult, burnMult);
         const step = z.speed * effectiveMult * dt;
         z.x += ux * step;
         z.y += uy * step;
@@ -1473,9 +1483,12 @@ export class ZombiePool {
       }
       ctx.restore();
 
-      // Status indicator bar above slowed zombie (wire slow = icy blue, heavy wound = amber)
+      // Status indicator bar above slowed zombie (wire slow = icy blue, burn slow = flame orange, heavy wound = amber)
       if (z.wireSlowTimer > 0) {
         ctx.fillStyle = '#7ec8f2';
+        ctx.fillRect(z.x - 5, z.y - 14, 10, 2.5);
+      } else if (z.burnSlowTimer > 0) {
+        ctx.fillStyle = '#ff6a2b';
         ctx.fillRect(z.x - 5, z.y - 14, 10, 2.5);
       } else if (z.heavyWounded) {
         ctx.fillStyle = '#f0a838';
@@ -2446,7 +2459,7 @@ export class ZombieSurvivalManager {
       s._flamePhase = (s._flamePhase || 0) + dt;
       if ((s._flameZoneCooldown || 0) > 0) s._flameZoneCooldown = Math.max(0, s._flameZoneCooldown - dt);
 
-      // Query zombies within 20m (280px) attack range
+      // Query zombies within 30m (420px) attack range
       const inRange = this.zombies.queryRadius(s.x, s.y, FLAMETHROWER_RANGE_PX);
       if (inRange.length === 0) {
         s._isFlaming = false;
@@ -2454,7 +2467,7 @@ export class ZombieSurvivalManager {
         continue;
       }
 
-      // Prioritize densest zombie cluster inside 20m cone without advancing into danger
+      // Prioritize densest zombie cluster inside 30m cone without advancing into danger
       let bestTarget = inRange[0];
       let bestScore = -1;
       for (let a = 0; a < inRange.length; a++) {
@@ -2485,7 +2498,7 @@ export class ZombieSurvivalManager {
       s._isFlaming = true;
       s.aiState = 'FIRING';
 
-      // Direct 6 HP/sec flame damage to all zombies in 20m cone
+      // Direct 6 HP/sec flame damage to all zombies in 30m cone
       const directDmg = FLAMETHROWER_DIRECT_DPS * dt;
       for (let k = 0; k < inRange.length; k++) {
         const z = inRange[k];
@@ -2953,6 +2966,7 @@ export class ZombieSurvivalManager {
     sol.snowLevel = 0;
     sol.zsUnitType = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'REGULAR');
     sol.zsRank = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'RIFLEMAN');
+    if (isFlame) sol.moveSpeed = 76;
     sol._zsPromoChecked = false;
     sol.grenadesLeft = SOLDIER_INITIAL_GRENADES;
     sol._zsMode = true;
