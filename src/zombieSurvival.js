@@ -96,10 +96,10 @@ export const FLAMETHROWER_DIRECT_DPS = 6;
 export const FLAMETHROWER_GROUND_DPS = 3;
 export const FLAMETHROWER_BURN_DURATION = 5.0;
 export const MORTAR_UNLOCK_WAVE = 5;
-export const MORTAR_TEAM_COST = 1200;
+export const MORTAR_TEAM_COST = 1100;
 export const MAX_MORTAR_TEAMS = 3;
 export const MORTAR_INITIAL_SHELLS = 15;
-export const MORTAR_FIRE_INTERVAL = 8.0;
+export const MORTAR_FIRE_INTERVAL = 6.0;
 export const MORTAR_MIN_RANGE_M = 20;
 export const MORTAR_MIN_RANGE_PX = MORTAR_MIN_RANGE_M * ZS_PX_PER_METER; // 280px (20m dead zone)
 export const MORTAR_MAX_RANGE_M = 600;
@@ -394,7 +394,7 @@ export function getDeployItemInfo(key, wave = 1) {
       accentColor: '#e0b34c',
       rows: [
         ['Unlock & Cap', `Wave 0${MORTAR_UNLOCK_WAVE}+ • Max ${MAX_MORTAR_TEAMS} teams • 2-man crew`],
-        ['Range & Shells', `${MORTAR_MIN_RANGE_M}m–${MORTAR_MAX_RANGE_M}m (0–20m Dead Zone) • ${MORTAR_INITIAL_SHELLS} HE shells (8s CD, ${MORTAR_BLAST_RADIUS_M}m blast).`],
+        ['Range & Shells', `${MORTAR_MIN_RANGE_M}m–${MORTAR_MAX_RANGE_M}m (0–20m Dead Zone) • ${MORTAR_INITIAL_SHELLS} HE shells (${MORTAR_FIRE_INTERVAL}s CD, ${MORTAR_BLAST_RADIUS_M}m blast).`],
         ['Crew Rule', 'Nearby allies can replace fallen crew (-25% accuracy); switches to Rifle+Pistol when out of shells.'],
       ],
     },
@@ -430,7 +430,7 @@ export const ZS_COSTS = {
   WATCHTOWER: 150,
   GRENADE_CRATE_BASE: 40,
   FLAMETHROWER: 150,
-  MORTAR: 1200,
+  MORTAR: 1100,
 };
 
 export function getGrenadeCrateCostForWave(wave) {
