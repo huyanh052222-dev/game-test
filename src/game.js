@@ -1185,7 +1185,6 @@ export class Game {
     const toolBtns = [
       ['zs-btn-reg', 'REGULAR'],
       ['zs-btn-ppsh', 'PPSH'],
-      ['zs-btn-foxhole', 'FOXHOLE'],
       ['zs-btn-trench', 'TRENCH'],
       ['zs-btn-wire', 'BARBED_WIRE'],
       ['zs-btn-watchtower', 'WATCHTOWER'],
@@ -1392,8 +1391,6 @@ export class Game {
         this.zombieSurvival.hireSoldier(tool, mw.x, mw.y, this.infantry);
       } else if (tool === 'MORTAR') {
         this.zombieSurvival.placeMortarTeam(mw.x, mw.y, this.infantry);
-      } else if (tool === 'FOXHOLE') {
-        this.zombieSurvival.placeFoxhole(mw.x, mw.y);
       } else if (tool === 'WATCHTOWER') {
         this.zombieSurvival.placeWatchtower(mw.x, mw.y, this.infantry);
       } else if (tool === 'TRENCH') {
@@ -1775,13 +1772,6 @@ export class Game {
       capped: ppshCapReached || squadFull,
       badgeText: `${snap.ppshAlive}/${snap.ppshMax}`,
       btnLabel: 'DEPLOY',
-      activeLabel: 'PLACING',
-    });
-    setCardState('zs-card-foxhole', 'zs-btn-foxhole', 'zs-card-badge-foxhole', 'FOXHOLE', {
-      unlocked: snap.fortificationsUnlocked,
-      affordable: snap.gold >= ZS_COSTS.FOXHOLE,
-      badgeText: snap.fortificationsUnlocked ? 'READY' : 'W2+',
-      btnLabel: 'SELECT',
       activeLabel: 'PLACING',
     });
     setCardState('zs-card-trench', 'zs-btn-trench', 'zs-card-badge-trench', 'TRENCH', {
