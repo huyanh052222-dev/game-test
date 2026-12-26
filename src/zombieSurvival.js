@@ -96,7 +96,7 @@ export const FLAMETHROWER_DIRECT_DPS = 6;
 export const FLAMETHROWER_GROUND_DPS = 3;
 export const FLAMETHROWER_BURN_DURATION = 5.0;
 export const MORTAR_UNLOCK_WAVE = 5;
-export const MORTAR_TEAM_COST = 1500;
+export const MORTAR_TEAM_COST = 1200;
 export const MAX_MORTAR_TEAMS = 3;
 export const MORTAR_INITIAL_SHELLS = 15;
 export const MORTAR_FIRE_INTERVAL = 8.0;
@@ -430,7 +430,7 @@ export const ZS_COSTS = {
   WATCHTOWER: 150,
   GRENADE_CRATE_BASE: 40,
   FLAMETHROWER: 150,
-  MORTAR: 1500,
+  MORTAR: 1200,
 };
 
 export function getGrenadeCrateCostForWave(wave) {
