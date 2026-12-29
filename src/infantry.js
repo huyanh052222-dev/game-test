@@ -3119,6 +3119,11 @@ export class GermanSoldier {
       lElbow = { x: 4.0 + torsoOx, y: -6.8 + torsoOy };
       lHand = { x: 8.6 + torsoOx, y: -2.0 + torsoOy };
     }
+    const isCallingRadio = this.zsUnitType === 'CHRISTMAS_CANDY' && (this._zsRadioTimer || 0) > 0 && f < 0.35;
+    if (isCallingRadio) {
+      lElbow = { x: 3.2 + torsoOx, y: -6.8 + torsoOy };
+      lHand = { x: 4.8 + torsoOx, y: -3.6 + torsoOy };
+    }
 
     // 5. Two Distinct Articulated Arms (upper arm -> elbow -> forearm -> hand)
     this._drawArm(ctx, lShoulder, lElbow, lHand);
@@ -3158,6 +3163,20 @@ export class GermanSoldier {
         ctx.arc(rifleMuzzle.x + 3.5, rifleMuzzle.y, 2.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        if (isCallingRadio) {
+          // Walkie-talkie radio held in left hand + antenna
+          ctx.fillStyle = '#2b3a2e';
+          ctx.strokeStyle = '#111612';
+          ctx.lineWidth = 0.8;
+          ctx.fillRect(lHand.x - 1.5, lHand.y - 2.6, 3.0, 4.4);
+          ctx.strokeRect(lHand.x - 1.5, lHand.y - 2.6, 3.0, 4.4);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(lHand.x + 0.6, lHand.y - 2.6);
+          ctx.lineTo(lHand.x + 0.6, lHand.y - 6.2);
+          ctx.stroke();
+        }
         ctx.restore();
       } else if (this.zsUnitType === 'FLAMETHROWER') {
         // ROKS-style Flamethrower lance + igniter nozzle + multi-layer flame jet
@@ -3241,6 +3260,21 @@ export class GermanSoldier {
       ctx.beginPath();
       ctx.arc(0.8, 0, 1.8, 0, Math.PI * 2);
       ctx.fill();
+      if (isCallingRadio) {
+        ctx.rotate(-headTilt);
+        ctx.rotate(-this.angle);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = '#f5c842';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.roundRect(-24, -22, 48, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.font = '800 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('HO HO HO!', 0, -13.5);
+      }
       ctx.restore();
     } else if (isSniperVisual && f < 0.35) {
       ctx.save();
