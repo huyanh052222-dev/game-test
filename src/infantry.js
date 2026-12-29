@@ -755,6 +755,20 @@ export class GermanSoldier {
   }
 
   getZSCombatProfile() {
+    if (this.zsUnitType === 'CHRISTMAS_CANDY') {
+      return {
+        mode: 'CHRISTMAS_CANDY',
+        rank: 'SANTA ELITE',
+        usingPistol: false,
+        detectionRangeMeters: 500,
+        engagementRangeMeters: 500,
+        detectionRangePx: 2000,
+        engagementRangePx: 2000,
+        hitProbability: 1.0,
+        damageMultiplier: 1,
+        headshotChance: null,
+      };
+    }
     const ZS_COMBAT_PX_PER_M = 4;
     const isDp27 =
       this.weaponId === 'DP_27' ||
@@ -1249,7 +1263,7 @@ export class GermanSoldier {
     if (this._recoilKick > 0) {
       this._recoilKick = Math.max(0, this._recoilKick - dt * 12);
     }
-    if (this._zsCarryingCrate || this._zsClimbing || this.zsUnitType === 'FLAMETHROWER' || this._zsOperatingMortar || this._zsMortarMoving) {
+    if (this._zsCarryingCrate || this._zsClimbing || this.zsUnitType === 'FLAMETHROWER' || this.zsUnitType === 'CHRISTMAS_CANDY' || this._zsOperatingMortar || this._zsMortarMoving) {
       return;
     }
 
@@ -3105,6 +3119,11 @@ export class GermanSoldier {
       lElbow = { x: 4.0 + torsoOx, y: -6.8 + torsoOy };
       lHand = { x: 8.6 + torsoOx, y: -2.0 + torsoOy };
     }
+    const isCallingRadio = this.zsUnitType === 'CHRISTMAS_CANDY' && (this._zsRadioTimer || 0) > 0 && f < 0.35;
+    if (isCallingRadio) {
+      lElbow = { x: 3.2 + torsoOx, y: -6.8 + torsoOy };
+      lHand = { x: 4.8 + torsoOx, y: -3.6 + torsoOy };
+    }
 
     // 5. Two Distinct Articulated Arms (upper arm -> elbow -> forearm -> hand)
     this._drawArm(ctx, lShoulder, lElbow, lHand);
@@ -3112,7 +3131,54 @@ export class GermanSoldier {
 
     // 6. Held weapon when standing/hit/early fall (hidden while carrying supply crate or operating mortar)
     if (!this._zsCarryingCrate && !this._zsOperatingMortar && !this._rifle.active && f <= 0.35) {
-      if (this.zsUnitType === 'FLAMETHROWER') {
+      if (this.zsUnitType === 'CHRISTMAS_CANDY') {
+        // Festive RPG-7-style Candy Cannon launcher + protruding candy-cane warhead
+        ctx.save();
+        // Rear exhaust cone + dark-steel tube
+        ctx.strokeStyle = '#2d3439';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rShoulder.x - 6, rShoulder.y - 1);
+        ctx.lineTo(rifleMuzzle.x + 2, rifleMuzzle.y);
+        ctx.stroke();
+        // Festive red & gold launcher body sleeve
+        ctx.strokeStyle = '#b91c1c';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.moveTo(rHand.x - 2, rHand.y);
+        ctx.lineTo(rifleFore.x + 2, rifleFore.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#f5c842';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(rifleFore.x + 2, rifleFore.y - 2);
+        ctx.lineTo(rifleFore.x + 2, rifleFore.y + 2);
+        ctx.stroke();
+        // Loaded candy-cane warhead at muzzle with golden glow
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(rifleMuzzle.x + 3.5, rifleMuzzle.y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (isCallingRadio) {
+          // Walkie-talkie radio held in left hand + antenna
+          ctx.fillStyle = '#2b3a2e';
+          ctx.strokeStyle = '#111612';
+          ctx.lineWidth = 0.8;
+          ctx.fillRect(lHand.x - 1.5, lHand.y - 2.6, 3.0, 4.4);
+          ctx.strokeRect(lHand.x - 1.5, lHand.y - 2.6, 3.0, 4.4);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(lHand.x + 0.6, lHand.y - 2.6);
+          ctx.lineTo(lHand.x + 0.6, lHand.y - 6.2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (this.zsUnitType === 'FLAMETHROWER') {
         // ROKS-style Flamethrower lance + igniter nozzle + multi-layer flame jet
         ctx.strokeStyle = '#25292e';
         ctx.lineWidth = 2.6;
@@ -3173,9 +3239,44 @@ export class GermanSoldier {
     // - Sniper: white winter camouflage helmet net (mesh + scrim) + greatcoat
     const headTilt = isRagdoll ? this._limbs.head.angle : f * d * 0.25;
     this._drawStahlhelm(ctx, headPos.x, headPos.y, headTilt);
-    const isSniperVisual = this.zsRank === 'SNIPER';
-    const hasSnowCap = !isSniperVisual && (this.snowLevel > 0 || this.zsRank === 'VETERAN');
-    if (isSniperVisual && f < 0.35) {
+    const isChristmasCandy = this.zsUnitType === 'CHRISTMAS_CANDY';
+    const isSniperVisual = !isChristmasCandy && this.zsRank === 'SNIPER';
+    const hasSnowCap = !isChristmasCandy && !isSniperVisual && (this.snowLevel > 0 || this.zsRank === 'VETERAN');
+    if (isChristmasCandy && f < 0.35) {
+      ctx.save();
+      ctx.translate(headPos.x, headPos.y);
+      ctx.rotate(headTilt);
+      // Festive crimson Santa-trimmed helmet with white fur band & gold star
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.ellipse(-0.3, 0, 5.8, 4.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.ellipse(-0.3, 0, 5.7, 4.8, 0, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.stroke();
+      ctx.fillStyle = '#f5c842';
+      ctx.beginPath();
+      ctx.arc(0.8, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      if (isCallingRadio) {
+        ctx.rotate(-headTilt);
+        ctx.rotate(-this.angle);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = '#f5c842';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.roundRect(-24, -22, 48, 12, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.font = '800 7px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('HO HO HO!', 0, -13.5);
+      }
+      ctx.restore();
+    } else if (isSniperVisual && f < 0.35) {
       ctx.save();
       ctx.translate(headPos.x, headPos.y);
       ctx.rotate(headTilt);

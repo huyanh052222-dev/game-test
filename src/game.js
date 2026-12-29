@@ -1336,7 +1336,7 @@ export class Game {
       waveBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.gameMode !== GAME_MODE.ZOMBIE_SURVIVAL) return;
-        this.zombieSurvival.startWave();
+        this.zombieSurvival.startWave(this.infantry);
         this._syncZombieSurvivalHUD();
         waveBtn.blur();
       });
@@ -1664,7 +1664,7 @@ export class Game {
     if (swBannerEl) {
       const b = snap.specialWaveBanner;
       if (b && b.timer > 0) {
-        setText('zs-special-wave-kicker', `WAVE ${String(b.wave).padStart(2, '0')} // SPECIAL EVENT`);
+        setText('zs-special-wave-kicker', b.kicker || `WAVE ${String(b.wave).padStart(2, '0')} // SPECIAL EVENT`);
         setText('zs-special-wave-title', b.title);
         setText('zs-special-wave-subtitle', b.subtitle);
         swBannerEl.classList.remove('hidden');

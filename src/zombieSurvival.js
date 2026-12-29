@@ -74,6 +74,18 @@ export const WAVE10_SUBWAVES = [
 ];
 export const SNIPER_PROMOTION_CHANCE = 0.35;
 export const DP27_PROMOTION_CHANCE = 0.35;
+export const CHRISTMAS_CANDY_UNLOCK_WAVE = 2;
+export const CHRISTMAS_CANDY_CHANCE = 0.05;
+export const CHRISTMAS_CANDY_HP = WATCHTOWER_MAX_HP * 2; // 600 HP (2x Watchtower)
+export const CHRISTMAS_CANDY_RANGE_M = 500;
+export const CHRISTMAS_CANDY_RANGE_PX = CHRISTMAS_CANDY_RANGE_M * 4; // 2000px (matches ZS_COMBAT_PX_PER_M = 4)
+export const CHRISTMAS_CANDY_FIRE_INTERVAL = 4.0;
+export const CHRISTMAS_CANDY_BLAST_RADIUS_PX = ARTILLERY_RADIUS_PX; // 140px (10m)
+export const CHRISTMAS_REINDEER_CHANCE = 0.05;
+export const CHRISTMAS_REINDEER_COUNT = 5;
+export const CHRISTMAS_REINDEER_CONE_HALF_ANG = 0.55;
+export const CHRISTMAS_GIFT_DAMAGE_MULT = 3.0;
+export const CHRISTMAS_GIFT_BLAST_RADIUS_PX = ARTILLERY_RADIUS_PX; // 140px (10m)
 export const PROMOTED_RESERVE_AMMO_MULT = 1.35;
 
 export function isPromotedSoldier(s) {
@@ -1670,6 +1682,11 @@ export class ZombieSurvivalManager {
     this.scorchMarks = [];
     this.mortarTeams = [];
     this.activeMortarShells = [];
+    this.activeCandyCanes = [];
+    this.activeReindeer = [];
+    this.activeGiftBombs = [];
+    this._shownChristmasPopup = false;
+    this._christmasRolledWave = 0;
     this.activeFlashGlows = [];
     this._flashGlowCanvas = null;
     this.specialWaveBanner = null;
@@ -1785,6 +1802,11 @@ export class ZombieSurvivalManager {
     this.scorchMarks = [];
     this.mortarTeams = [];
     this.activeMortarShells = [];
+    this.activeCandyCanes = [];
+    this.activeReindeer = [];
+    this.activeGiftBombs = [];
+    this._shownChristmasPopup = false;
+    this._christmasRolledWave = 0;
     this.activeFlashGlows = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
@@ -3090,7 +3112,323 @@ export class ZombieSurvivalManager {
       const label = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH-41' : 'REGULAR');
       this._notify(`${label} DEPLOYED (-${check.cost}G)`);
     }
+    sol._zsChristmasChecked = false;
+    if (this.wave >= CHRISTMAS_CANDY_UNLOCK_WAVE && !isFlame) {
+      sol._zsChristmasChecked = true;
+      const roll = sol._zsChristmasRollOverride !== undefined ? sol._zsChristmasRollOverride : Math.random();
+      if (roll < CHRISTMAS_CANDY_CHANCE) {
+        this._promoteToChristmasCandySoldier(sol);
+      }
+    }
     return sol;
+  }
+
+  _triggerChristmasCandyBanner() {
+    if (this._shownChristmasPopup) return false;
+    this._shownChristmasPopup = true;
+    this.specialWaveBanner = {
+      wave: this.wave,
+      kicker: 'CHRISTMAS SPECIAL • WAVE 02+',
+      title: 'Ho Ho Ho Mery Christmas!',
+      subtitle: 'Soldier with candy cannon!',
+      timer: 4.5,
+      duration: 4.5,
+    };
+    return true;
+  }
+
+  _promoteToChristmasCandySoldier(s) {
+    if (!s || !s.alive || s.isZombie || s.zsUnitType === 'CHRISTMAS_CANDY') return false;
+    s.zsUnitType = 'CHRISTMAS_CANDY';
+    s.zsRank = 'SANTA ELITE';
+    s._zsChristmasChecked = true;
+    s._zsPromoChecked = true;
+    s.scale = (s.scale || CONFIG.TANK.SCALE || 1.0) * 2.0;
+    s.hitboxRadius = 11.5 * s.scale;
+    s.maxHp = CHRISTMAS_CANDY_HP;
+    s.hp = CHRISTMAS_CANDY_HP;
+    s.usingBackupPistol = false;
+    s._zsCandyCooldown = 0;
+    // Free any trench slot: Christmas Candy soldier does not need trenches
+    if (s._zsTrenchSlot) {
+      s._zsTrenchSlot.occupantId = null;
+      s._zsTrenchSlot = null;
+    }
+    s.inTrench = false;
+    this._trenchAssignDirty = true;
+    this._triggerChristmasCandyBanner();
+    this._notify('HO HO HO! CHRISTMAS CANDY-CANNON SOLDIER!', 4.0);
+    return true;
+  }
+
+  _rollChristmasCandySoldiers(infantry = []) {
+    if (this.wave < CHRISTMAS_CANDY_UNLOCK_WAVE) return 0;
+    this._christmasRolledWave = this.wave;
+    if (!Array.isArray(infantry) || infantry.length === 0) return 0;
+    let promoted = 0;
+    for (let i = 0; i < infantry.length; i++) {
+      const s = infantry[i];
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet') continue;
+      if (s._zsTowerGarrison || s._zsMortarInherentCrew || s.zsUnitType === 'CHRISTMAS_CANDY') continue;
+      if (s._zsChristmasChecked) continue;
+      s._zsChristmasChecked = true;
+      const roll = s._zsChristmasRollOverride !== undefined ? s._zsChristmasRollOverride : Math.random();
+      if (roll < CHRISTMAS_CANDY_CHANCE) {
+        if (this._promoteToChristmasCandySoldier(s)) promoted += 1;
+      }
+    }
+    return promoted;
+  }
+
+  _updateChristmasCandySoldiers(dt, infantry = [], particles = null, sound = null) {
+    for (let i = 0; i < infantry.length; i++) {
+      const s = infantry[i];
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s.zsUnitType !== 'CHRISTMAS_CANDY') continue;
+      if ((s._zsRadioTimer || 0) > 0) {
+        s._zsRadioTimer = Math.max(0, s._zsRadioTimer - dt);
+      }
+      if ((s._zsCandyCooldown || 0) > 0) {
+        s._zsCandyCooldown = Math.max(0, s._zsCandyCooldown - dt);
+      }
+      if (s._zsCarryingCrate || s._zsMortarMoving) continue;
+
+      const inRange = this.zombies.queryRadius(s.x, s.y, CHRISTMAS_CANDY_RANGE_PX);
+      let bestTarget = null;
+      let bestDistSq = Infinity;
+      for (let k = 0; k < inRange.length; k++) {
+        const z = inRange[k];
+        if (!z || !z.alive) continue;
+        const dSq = (z.x - s.x) ** 2 + (z.y - s.y) ** 2;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestTarget = z;
+        }
+      }
+      if (!bestTarget) {
+        s.aiState = 'IDLE';
+        continue;
+      }
+
+      const desiredAngle = Math.atan2(bestTarget.y - s.y, bestTarget.x - s.x);
+      let da = desiredAngle - s.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      s.angle += da * Math.min(1, dt * 10);
+      s.aiState = 'FIRING';
+
+      if ((s._zsCandyCooldown || 0) <= 0) {
+        s._zsCandyCooldown = CHRISTMAS_CANDY_FIRE_INTERVAL;
+        const muzzleX = s.x + Math.cos(s.angle) * 20;
+        const muzzleY = s.y + Math.sin(s.angle) * 20;
+        this.activeCandyCanes.push({
+          x: muzzleX,
+          y: muzzleY,
+          targetRef: bestTarget,
+          targetX: bestTarget.x,
+          targetY: bestTarget.y,
+          speed: 780,
+          spin: 0,
+          trail: [{ x: muzzleX, y: muzzleY, age: 0, maxAge: 0.45 }],
+          smokeTimer: 0,
+        });
+        particles?.spawnSmokeCloud?.(muzzleX, muzzleY, 5, 16, 1.8, 0.35, 85);
+        sound?.playCannon?.();
+
+        const reindeerRoll = s._zsReindeerRollOverride !== undefined ? s._zsReindeerRollOverride : Math.random();
+        if (reindeerRoll < CHRISTMAS_REINDEER_CHANCE) {
+          this._spawnReindeerSquad(s);
+        }
+      }
+    }
+  }
+
+  _spawnReindeerSquad(soldier) {
+    if (!soldier) return false;
+    soldier._zsRadioTimer = 2.4;
+    this._notify('HO HO HO! REINDEER GIFT STRIKE INBOUND!', 3.5);
+
+    const W = CONFIG.WORLD.WIDTH;
+    const H = CONFIG.WORLD.HEIGHT;
+    const coneAngle = soldier.angle;
+    const fx = Math.cos(coneAngle);
+    const fy = Math.sin(coneAngle);
+    const px = -fy;
+    const py = fx;
+
+    const GIFT_PALETTES = [
+      { box: '#dc2626', ribbon: '#fde047' },
+      { box: '#16a34a', ribbon: '#f8fafc' },
+      { box: '#2563eb', ribbon: '#f5c842' },
+      { box: '#db2777', ribbon: '#fef08a' },
+      { box: '#eab308', ribbon: '#dc2626' },
+    ];
+
+    for (let i = 0; i < CHRISTMAS_REINDEER_COUNT; i++) {
+      // Disordered curved arc entering from map edge, sweeping across the soldier's front cone
+      const laneOffset = (i - 2) * 145 + (Math.random() - 0.5) * 110;
+      const crossDir = i % 2 === 0 ? 1 : -1;
+      const forwardDist = 260 + Math.random() * 680;
+      const passX = soldier.x + fx * forwardDist + px * laneOffset * 0.45;
+      const passY = soldier.y + fy * forwardDist + py * laneOffset * 0.45;
+
+      const flyAngle = coneAngle + crossDir * (0.65 + Math.random() * 0.55);
+      const ux = Math.cos(flyAngle);
+      const uy = Math.sin(flyAngle);
+      const edgeDist = Math.max(W, H) * 0.72 + Math.random() * 240;
+
+      this.activeReindeer.push({
+        x: passX - ux * edgeDist,
+        y: passY - uy * edgeDist,
+        baseVx: ux * (380 + Math.random() * 75),
+        baseVy: uy * (380 + Math.random() * 75),
+        perpX: -uy,
+        perpY: ux,
+        arcAmp: (110 + Math.random() * 90) * (i % 2 === 0 ? 1 : -1),
+        arcFreq: 2.1 + Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2,
+        gallopPhase: Math.random() * Math.PI * 2,
+        delay: i * 0.18 + Math.random() * 0.12,
+        dropCooldown: 0.12,
+        coneOriginX: soldier.x,
+        coneOriginY: soldier.y,
+        coneAngle,
+        coneRange: CHRISTMAS_CANDY_RANGE_PX,
+        coneHalfAng: CHRISTMAS_REINDEER_CONE_HALF_ANG,
+        palette: GIFT_PALETTES[i % GIFT_PALETTES.length],
+        hasRudolphNose: i === 0,
+      });
+    }
+    return true;
+  }
+
+  _updateReindeerAndGifts(dt, particles = null, sound = null, camera = null) {
+    const W = CONFIG.WORLD.WIDTH;
+    const H = CONFIG.WORLD.HEIGHT;
+
+    for (let i = this.activeReindeer.length - 1; i >= 0; i--) {
+      const rd = this.activeReindeer[i];
+      if (rd.delay > 0) {
+        rd.delay -= dt;
+        continue;
+      }
+      rd.phase += dt * rd.arcFreq;
+      rd.gallopPhase += dt * 16;
+      const curveVel = Math.cos(rd.phase) * rd.arcAmp;
+      const vx = rd.baseVx + rd.perpX * curveVel;
+      const vy = rd.baseVy + rd.perpY * curveVel;
+      rd.x += vx * dt;
+      rd.y += vy * dt;
+      rd.angle = Math.atan2(vy, vx);
+
+      // Check if reindeer is inside the soldier's conical sky zone
+      const dx = rd.x - rd.coneOriginX;
+      const dy = rd.y - rd.coneOriginY;
+      const dist = Math.hypot(dx, dy);
+      let angDiff = Math.atan2(dy, dx) - rd.coneAngle;
+      while (angDiff > Math.PI) angDiff -= Math.PI * 2;
+      while (angDiff < -Math.PI) angDiff += Math.PI * 2;
+      const inCone = dist <= rd.coneRange && Math.abs(angDiff) <= rd.coneHalfAng;
+
+      if (inCone) {
+        rd.dropCooldown -= dt;
+        if (rd.dropCooldown <= 0) {
+          rd.dropCooldown = 0.42;
+          this.activeGiftBombs.push({
+            x: rd.x,
+            y: rd.y,
+            z: 125,
+            vz: -165,
+            vx: vx * 0.14,
+            vy: vy * 0.14,
+            spin: Math.random() * Math.PI * 2,
+            palette: rd.palette,
+          });
+        }
+      }
+
+      if (rd.x < -220 || rd.x > W + 220 || rd.y < -220 || rd.y > H + 220) {
+        this.activeReindeer.splice(i, 1);
+      }
+    }
+
+    for (let i = this.activeGiftBombs.length - 1; i >= 0; i--) {
+      const gb = this.activeGiftBombs[i];
+      gb.vz -= 220 * dt;
+      gb.x += gb.vx * dt;
+      gb.y += gb.vy * dt;
+      gb.z += gb.vz * dt;
+      gb.spin += dt * 7.5;
+
+      if (gb.z <= 0) {
+        this.activeGiftBombs.splice(i, 1);
+        const hits = this.zombies.queryRadius(gb.x, gb.y, CHRISTMAS_GIFT_BLAST_RADIUS_PX);
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (!z || !z.alive) continue;
+          const dImpact = Math.hypot(z.x - gb.x, z.y - gb.y);
+          if (dImpact > CHRISTMAS_GIFT_BLAST_RADIUS_PX) continue;
+          const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_GIFT_BLAST_RADIUS_PX) * CHRISTMAS_GIFT_DAMAGE_MULT;
+          z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - gb.y, z.x - gb.x), 'he');
+        }
+        this._stampGroundMark('ARTILLERY', gb.x, gb.y, 0, 3.0);
+        this._spawnFlashGlow(gb.x, gb.y, 190, 0.50);
+        particles?.spawnSoilExplosion?.(gb.x, gb.y, 1.85);
+        particles?.spawnSmokeCloud?.(gb.x, gb.y, 26, 75, 4.6, 0.85, 58);
+        camera?.addShake?.(5.8);
+        sound?.playExplosion?.();
+      }
+    }
+  }
+
+  _updateCandyCanes(dt, particles = null, sound = null, camera = null) {
+    for (let i = this.activeCandyCanes.length - 1; i >= 0; i--) {
+      const cc = this.activeCandyCanes[i];
+      if (cc.targetRef && cc.targetRef.alive) {
+        cc.targetX = cc.targetRef.x;
+        cc.targetY = cc.targetRef.y;
+      }
+      const dx = cc.targetX - cc.x;
+      const dy = cc.targetY - cc.y;
+      const dist = Math.hypot(dx, dy);
+      const step = cc.speed * dt;
+      cc.spin += dt * 14;
+      if (cc.trail) {
+        for (let t = cc.trail.length - 1; t >= 0; t--) {
+          cc.trail[t].age += dt;
+          if (cc.trail[t].age >= cc.trail[t].maxAge) cc.trail.splice(t, 1);
+        }
+        cc.trail.push({ x: cc.x, y: cc.y, age: 0, maxAge: 0.45 });
+        if (cc.trail.length > 26) cc.trail.shift();
+      }
+      cc.smokeTimer = (cc.smokeTimer || 0) - dt;
+      if (cc.smokeTimer <= 0) {
+        cc.smokeTimer = 0.025;
+        particles?.spawnSmokeCloud?.(cc.x, cc.y, 3, 12, 1.6, 0.42, 95);
+      }
+      if (dist <= step + 8) {
+        this.activeCandyCanes.splice(i, 1);
+        const ix = cc.targetX;
+        const iy = cc.targetY;
+        const hits = this.zombies.queryRadius(ix, iy, CHRISTMAS_CANDY_BLAST_RADIUS_PX);
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (!z || !z.alive) continue;
+          const dImpact = Math.hypot(z.x - ix, z.y - iy);
+          if (dImpact > CHRISTMAS_CANDY_BLAST_RADIUS_PX) continue;
+          const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_CANDY_BLAST_RADIUS_PX);
+          z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - iy, z.x - ix), 'he');
+        }
+        this._stampGroundMark('GRENADE', ix, iy, 0, 2.0);
+        this._spawnFlashGlow(ix, iy, 155, 0.45);
+        particles?.spawnSoilExplosion?.(ix, iy, 1.35);
+        particles?.spawnSmokeCloud?.(ix, iy, 18, 52, 3.8, 0.78, 58);
+        camera?.addShake?.(4.5);
+        sound?.playExplosion?.();
+      } else {
+        cc.x += (dx / dist) * step;
+        cc.y += (dy / dist) * step;
+      }
+    }
   }
 
   placeMortarTeam(x, y, infantry = []) {
@@ -3417,9 +3755,9 @@ export class ZombieSurvivalManager {
 
     if (freeSlots.length === 0) return;
 
-    // 2. Assign nearest free trench slot to each unassigned defender
+    // 2. Assign nearest free trench slot to each unassigned defender (Christmas Candy soldiers skip trenches)
     for (const s of defenders) {
-      if (s._zsTrenchSlot) continue;
+      if (s._zsTrenchSlot || s.zsUnitType === 'CHRISTMAS_CANDY') continue;
       let bestIdx = -1;
       let bestDistSq = Infinity;
       for (let i = 0; i < freeSlots.length; i++) {
@@ -3734,8 +4072,8 @@ export class ZombieSurvivalManager {
     }
   }
 
-  _stampGroundMark(kind, x, y, angle = 0) {
-    this.groundMarks.push({ kind, x, y, angle });
+  _stampGroundMark(kind, x, y, angle = 0, markScale = 1.0) {
+    this.groundMarks.push({ kind, x, y, angle, markScale });
     if (this.groundMarks.length > 800) {
       this.groundMarks.shift();
     }
@@ -3751,7 +4089,7 @@ export class ZombieSurvivalManager {
     gctx.save();
     gctx.translate(gx, gy);
     if (kind === 'ARTILLERY') {
-      const r = 22 * scale;
+      const r = 22 * scale * markScale;
       gctx.rotate((x * 0.13 + y * 0.07) % (Math.PI * 2));
       const grad = gctx.createRadialGradient(0, 0, r * 0.18, 0, 0, r * 1.4);
       grad.addColorStop(0, 'rgba(22, 18, 15, 0.92)');
@@ -3767,7 +4105,7 @@ export class ZombieSurvivalManager {
       gctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
       gctx.fill();
     } else if (kind === 'GRENADE') {
-      const r = 12.5 * scale;
+      const r = 12.5 * scale * markScale;
       const grad = gctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.25);
       grad.addColorStop(0, 'rgba(24, 20, 18, 0.88)');
       grad.addColorStop(0.55, 'rgba(56, 46, 38, 0.65)');
@@ -4640,7 +4978,7 @@ export class ZombieSurvivalManager {
     return true;
   }
 
-  startWave() {
+  startWave(infantry = null) {
     if (this.waveState === 'ACTIVE' || this.waveState === 'CAMPAIGN_WON' || this.waveState === 'GAME_OVER') {
       return false;
     }
@@ -4674,6 +5012,9 @@ export class ZombieSurvivalManager {
       this.wave10SubwaveSpawned = 0;
     }
     this._triggerSpecialWaveBanner(this.wave);
+    if (this.wave >= CHRISTMAS_CANDY_UNLOCK_WAVE && Array.isArray(infantry)) {
+      this._rollChristmasCandySoldiers(infantry);
+    }
     this._notify(`WAVE ${String(this.wave).padStart(2, '0')} STARTED (${this.waveTargetZombies} ZOMBIES)`);
     return true;
   }
@@ -4721,6 +5062,12 @@ export class ZombieSurvivalManager {
     this._updateBurnZones(dt);
     this._updateMortarTeams(dt, infantry, particles, sound, camera);
     this._updateMortarShells(dt, particles, sound, camera);
+    if (this.wave >= CHRISTMAS_CANDY_UNLOCK_WAVE && this._christmasRolledWave !== this.wave) {
+      this._rollChristmasCandySoldiers(infantry);
+    }
+    this._updateChristmasCandySoldiers(dt, infantry, particles, sound);
+    this._updateCandyCanes(dt, particles, sound, camera);
+    this._updateReindeerAndGifts(dt, particles, sound, camera);
 
     // Update snow weather particles & ground-level wind-blown snow streaks
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
@@ -5798,6 +6145,154 @@ export class ZombieSurvivalManager {
       ctx.fillStyle = '#d4a64a';
       ctx.beginPath();
       ctx.arc(sh.x, sh.y - sh.z, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 7j. Christmas Candy-Cannon Projectiles (glowing candy canes with golden aura, long gold trail & grey smoke)
+    for (let i = 0; i < this.activeCandyCanes.length; i++) {
+      const cc = this.activeCandyCanes[i];
+      if (cc.trail && cc.trail.length > 1) {
+        ctx.save();
+        for (let t = 0; t < cc.trail.length; t++) {
+          const pt = cc.trail[t];
+          const life = Math.max(0, 1 - pt.age / pt.maxAge);
+          // Thick billowing grey RPG-7 smoke trail
+          ctx.fillStyle = `rgba(148, 158, 168, ${(life * 0.42).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4 + (1 - life) * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Long radiant golden exhaust trail
+        ctx.lineCap = 'round';
+        for (let t = 1; t < cc.trail.length; t++) {
+          const p0 = cc.trail[t - 1];
+          const p1 = cc.trail[t];
+          const life = Math.max(0, 1 - p1.age / p1.maxAge);
+          ctx.strokeStyle = `rgba(255, 224, 92, ${(life * 0.85).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.2, life * 6.5);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(cc.x, cc.y);
+      // Radiant golden aura
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      aura.addColorStop(0, 'rgba(255, 238, 128, 0.92)');
+      aura.addColorStop(0.45, 'rgba(245, 200, 66, 0.52)');
+      aura.addColorStop(1, 'rgba(245, 200, 66, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      // Spinning red & white striped Candy Cane
+      ctx.rotate(cc.spin);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(-7, 5);
+      ctx.lineTo(4, -4);
+      ctx.arc(6.5, -1.5, 3.5, -Math.PI * 0.85, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 4.5;
+      ctx.setLineDash([3.5, 3.5]);
+      ctx.beginPath();
+      ctx.moveTo(-7, 5);
+      ctx.lineTo(4, -4);
+      ctx.arc(6.5, -1.5, 3.5, -Math.PI * 0.85, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 7k. Falling Christmas Gift-Box Bombs (3x Artillery HE in 10m)
+    for (let i = 0; i < this.activeGiftBombs.length; i++) {
+      const gb = this.activeGiftBombs[i];
+      const shadowScale = Math.max(0.35, 1 - gb.z / 200);
+      ctx.save();
+      ctx.fillStyle = `rgba(10, 14, 20, ${(0.34 * shadowScale).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(gb.x + 2, gb.y + 2, 10 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(gb.x, gb.y - gb.z);
+      ctx.rotate(gb.spin);
+      ctx.fillStyle = gb.palette.box;
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-7, -7, 14, 14);
+      ctx.strokeRect(-7, -7, 14, 14);
+      ctx.fillStyle = gb.palette.ribbon;
+      ctx.fillRect(-2, -7, 4, 14);
+      ctx.fillRect(-7, -2, 14, 4);
+      ctx.restore();
+    }
+
+    // 7l. Flying Santa Reindeer Squadron (chaotic curved arcs across cone)
+    for (let i = 0; i < this.activeReindeer.length; i++) {
+      const rd = this.activeReindeer[i];
+      if (rd.delay > 0) continue;
+      const alt = 128 + Math.sin(rd.gallopPhase * 0.5) * 6;
+      ctx.save();
+      // Ground shadow
+      ctx.fillStyle = 'rgba(10, 14, 20, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(rd.x, rd.y, 16, 8, rd.angle || 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(rd.x, rd.y - alt);
+      ctx.rotate(rd.angle || 0);
+      // Golden stardust aura
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      glow.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
+      glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated galloping legs
+      const stride = Math.sin(rd.gallopPhase) * 5;
+      ctx.strokeStyle = '#5c3a21';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-8, 3); ctx.lineTo(-12 - stride, 8);
+      ctx.moveTo(-6, -3); ctx.lineTo(-10 + stride, -8);
+      ctx.moveTo(7, 3); ctx.lineTo(12 + stride, 7);
+      ctx.moveTo(7, -3); ctx.lineTo(12 - stride, -7);
+      ctx.stroke();
+
+      // Reindeer torso & neck/head
+      ctx.fillStyle = '#7c4d2b';
+      ctx.strokeStyle = '#3b2110';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(-2, 0, 11, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(11, 0, 5.2, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Antlers
+      ctx.strokeStyle = '#d6b384';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(10, -2); ctx.lineTo(15, -8); ctx.lineTo(18, -6);
+      ctx.moveTo(10, 2); ctx.lineTo(15, 8); ctx.lineTo(18, 6);
+      ctx.stroke();
+
+      // Festive red/gold harness + Rudolph nose
+      ctx.fillStyle = rd.hasRudolphNose ? '#ef4444' : '#f5c842';
+      ctx.beginPath();
+      ctx.arc(16.2, 0, rd.hasRudolphNose ? 2.4 : 1.7, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

@@ -13,8 +13,22 @@ import {
 
 const VERSION_CHANGELOG = [
   {
-    ver: '1.1.3f',
+    ver: '1.1.4ab',
     latest: true,
+    items: [
+      'Những người bạn điên rồ của Giáng Sinh từ đâu ra thế?',
+      'Lính Noel RPG-7 kẹo gậy thêm 5% cơ hội lôi bộ đàm gọi "Ho Ho Ho!" triệu hồi đàn 5 tuần lộc bay rối loạn vòng cung thả hộp quà bom nổ 10m sát thương gấp 3 lần pháo binh, hố bom 3x/2x kèm khói mù và vệt vàng RPG-7.',
+    ],
+  },
+  {
+    ver: '1.1.4a',
+    items: [
+      'Ho Ho Ho!',
+      'Chế độ Zombie Giáng Sinh (từ Wave 2+): 5% cơ hội xuất hiện Siêu chiến binh Noel vác pháo kẹo gậy RPG-7 bắn kẹo hào quang vàng (tầm 500m, chính xác 100%, nổ lan ngang pháo binh mỗi 4s, đạn vô hạn, 600 HP).',
+    ],
+  },
+  {
+    ver: '1.1.3f',
     items: ['Điều chỉnh lại sức mạnh hoả lực, cân bằng lại game mode và điều chỉnh số đạn dự trữ của lính được thăng cấp (+35%).'],
   },
   {
@@ -376,7 +390,7 @@ export class MenuController {
 
   _renderMainMenu() {
     return `
-      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> (Phiên bản 1 - beta)</div>
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
@@ -429,7 +443,7 @@ export class MenuController {
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
+        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -747,7 +761,7 @@ export class MenuController {
               <div class="pc-credits-star">★ ★ ★</div>
               <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
               <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
-              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> (Phiên bản 1 - beta)</div>
+              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> (Phiên bản 1 - beta)</div>
             </div>
 
             <div class="pc-credits-block">
@@ -953,7 +967,7 @@ export class MenuController {
         <div class="pc-changelog-dialog">
           <div class="pc-changelog-header">
             <div>
-              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.3f</div>
+              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.4ab</div>
               <h2 class="pc-changelog-title">NHẬT KÝ PHIÊN BẢN (VERSION LOG)</h2>
             </div>
             <button type="button" class="pc-changelog-close" id="pc-changelog-close" aria-label="Đóng">✕</button>
