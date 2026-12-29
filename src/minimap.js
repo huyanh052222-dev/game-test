@@ -17,6 +17,8 @@ export class TacticalMinimap {
     this.ctx = canvas ? canvas.getContext('2d') : null;
     this.visible = true;
     this.zoomIndex = 0;
+    this.isHovered = false;
+    this.isDragging = false;
 
     // Offscreen terrain cache
     this._cacheCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -356,6 +358,44 @@ export class TacticalMinimap {
     return { x: nx * cw, y: ny * ch };
   }
 
+  getViewMapping({ playerTank = null, controlledSoldier = null, camera = null, zombieSurvival = null } = {}) {
+    const cw = this.canvas ? this.canvas.width : 220;
+    const ch = this.canvas ? this.canvas.height : 220;
+    const worldW = CONFIG.WORLD.WIDTH;
+    const worldH = CONFIG.WORLD.HEIGHT;
+    const zoom = this.zoom;
+    const halfViewW = (worldW * 0.5) / zoom;
+    const halfViewH = (worldH * 0.5) / zoom;
+
+    const focusEntity =
+      zombieSurvival && zombieSurvival.active && camera
+        ? camera
+        : (controlledSoldier && controlledSoldier.alive ? controlledSoldier : playerTank);
+
+    let viewCenterX = worldW * 0.5;
+    let viewCenterY = worldH * 0.5;
+    if (zoom > 1.01 && focusEntity) {
+      viewCenterX = Math.max(halfViewW, Math.min(worldW - halfViewW, focusEntity.x));
+      viewCenterY = Math.max(halfViewH, Math.min(worldH - halfViewH, focusEntity.y));
+    }
+    return { cw, ch, worldW, worldH, zoom, halfViewW, halfViewH, viewCenterX, viewCenterY };
+  }
+
+  screenToWorld(clientX, clientY, context = {}) {
+    if (!this.canvas) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const mapping = this.getViewMapping(context);
+    const mx = ((clientX - rect.left) / rect.width) * mapping.cw;
+    const my = ((clientY - rect.top) / rect.height) * mapping.ch;
+    const nx = Math.max(0, Math.min(1, mx / mapping.cw));
+    const ny = Math.max(0, Math.min(1, my / mapping.ch));
+    return {
+      x: (mapping.viewCenterX - mapping.halfViewW) + nx * (mapping.halfViewW * 2),
+      y: (mapping.viewCenterY - mapping.halfViewH) + ny * (mapping.halfViewH * 2),
+    };
+  }
+
   _drawTankMarker(ctx, mx, my, hullAngle, turretAngle, fill, stroke, destroyed = false, immobilized = false) {
     ctx.save();
     ctx.translate(mx, my);
@@ -410,7 +450,18 @@ export class TacticalMinimap {
     ctx.restore();
   }
 
-  render({ environment, playerTank, friendlyTanks = [], controlledSoldier = null, targets = [], infantry = [], zombieSurvival = null }) {
+  render({
+    environment,
+    playerTank,
+    friendlyTanks = [],
+    controlledSoldier = null,
+    targets = [],
+    infantry = [],
+    zombieSurvival = null,
+    camera = null,
+    viewportWidth = 1280,
+    viewportHeight = 720,
+  }) {
     if (!this.visible || !this.ctx || !this.canvas || !environment) return;
 
     const standingCount = this._countStandingObstacles(environment);
@@ -423,22 +474,8 @@ export class TacticalMinimap {
     }
 
     const ctx = this.ctx;
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    const worldW = CONFIG.WORLD.WIDTH;
-    const worldH = CONFIG.WORLD.HEIGHT;
-    const zoom = this.zoom;
-
-    const focusEntity = controlledSoldier && controlledSoldier.alive ? controlledSoldier : playerTank;
-    const halfViewW = (worldW * 0.5) / zoom;
-    const halfViewH = (worldH * 0.5) / zoom;
-
-    let viewCenterX = worldW * 0.5;
-    let viewCenterY = worldH * 0.5;
-    if (zoom > 1.01 && focusEntity) {
-      viewCenterX = Math.max(halfViewW, Math.min(worldW - halfViewW, focusEntity.x));
-      viewCenterY = Math.max(halfViewH, Math.min(worldH - halfViewH, focusEntity.y));
-    }
+    const mapping = this.getViewMapping({ playerTank, controlledSoldier, camera, zombieSurvival });
+    const { cw, ch, worldW, worldH, halfViewW, halfViewH, viewCenterX, viewCenterY } = mapping;
 
     ctx.clearRect(0, 0, cw, ch);
 
@@ -698,6 +735,38 @@ export class TacticalMinimap {
         destroyed,
         immobilized
       );
+    }
+
+    // 6. Camera Viewport Rectangle (real-time synchronized with World camera & zoom)
+    if (camera && viewportWidth > 0 && viewportHeight > 0) {
+      const camZoom = Math.max(0.45, camera.zoom || 1.0);
+      const viewWorldW = viewportWidth / camZoom;
+      const viewWorldH = viewportHeight / camZoom;
+      const leftW = Math.max(0, Math.min(worldW, camera.x - viewWorldW * 0.5));
+      const topW = Math.max(0, Math.min(worldH, camera.y - viewWorldH * 0.5));
+      const rightW = Math.max(0, Math.min(worldW, camera.x + viewWorldW * 0.5));
+      const bottomW = Math.max(0, Math.min(worldH, camera.y + viewWorldH * 0.5));
+
+      const lt = this._worldToMini(leftW, topW, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+      const rb = this._worldToMini(rightW, bottomW, viewCenterX, viewCenterY, halfViewW, halfViewH, cw, ch);
+      const rx = Math.max(0.75, Math.min(cw - 1.5, lt.x));
+      const ry = Math.max(0.75, Math.min(ch - 1.5, lt.y));
+      const rw = Math.max(4, Math.min(cw - rx - 0.75, rb.x - rx));
+      const rh = Math.max(4, Math.min(ch - ry - 0.75, rb.y - ry));
+
+      const activeHighlight = this.isDragging || this.isHovered;
+      ctx.save();
+      ctx.fillStyle = activeHighlight ? 'rgba(205, 238, 255, 0.14)' : 'rgba(185, 228, 255, 0.06)';
+      ctx.fillRect(rx, ry, rw, rh);
+
+      ctx.strokeStyle = 'rgba(8, 14, 20, 0.55)';
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      ctx.strokeStyle = activeHighlight ? 'rgba(240, 250, 255, 0.96)' : 'rgba(190, 232, 255, 0.86)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.restore();
     }
   }
 }

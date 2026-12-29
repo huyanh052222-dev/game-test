@@ -11,6 +11,110 @@ import {
   CAMPAIGN_MISSIONS,
 } from './menuState.js?v=26';
 
+const VERSION_CHANGELOG = [
+  {
+    ver: '1.1.3f',
+    latest: true,
+    items: ['Điều chỉnh lại sức mạnh hoả lực, cân bằng lại game mode và điều chỉnh số đạn dự trữ của lính được thăng cấp (+35%).'],
+  },
+  {
+    ver: '1.1.3be',
+    items: [
+      'Điều chỉnh lại cân bằng game mode, xuất hiện loại mìn chống zombie!',
+      'Tinh chỉnh lại giao diện mới cho game mode, phát triển mini map trở nên thuận tiện sử dụng hơn bao giờ hết.',
+    ],
+  },
+  {
+    ver: '1.1.3ba',
+    items: ['Điều chỉnh cân bằng game mode.'],
+  },
+  {
+    ver: '1.1.3b',
+    items: ['Phát triển thêm các loại zombie mới và các loại hỗ trợ mới, game mode đã không còn dễ!'],
+  },
+  {
+    ver: '1.1.3ad',
+    items: ['Phát triển lại giao diện game mode và giao diện menu mới tinh gọn hơn!'],
+  },
+  {
+    ver: '1.1.3ac',
+    items: ['Phát triển pháo binh hỗ trợ, máy bay, tiếp tế, binh lính mới!'],
+  },
+  {
+    ver: '1.1.3ab',
+    items: ['Phát triển cơ chế chiến hào, hành vi, tháp canh và nhiều hơn thế!'],
+  },
+  {
+    ver: '1.1.3a',
+    items: ['Chúc mừng giáng sinh với chế độ chơi Zombie!'],
+  },
+  {
+    ver: '1.1.2ba',
+    items: ['Cải thiện chất lượng môi trường, đổi tên game mới!'],
+  },
+  {
+    ver: '1.1.2b',
+    items: ['Cải thiện đồ hoạ trở nên chân thật hơn, chiến trường khói lửa hơn.'],
+  },
+  {
+    ver: '1.1.2af',
+    items: ['Phát triển cơ chế tác chiến của mô phỏng, cơ chế thay nhau sử dụng vũ khí.'],
+  },
+  {
+    ver: '1.1.2ae',
+    items: ['Phát triển phòng mô phỏng với nhiều loại môi trường, trường hợp khác nhau.'],
+  },
+  {
+    ver: '1.1.2ad',
+    items: ['Phát triển súng máy Dhsk 12 ly 7, pháo binh.'],
+  },
+  {
+    ver: '1.1.2ac',
+    items: ['Phát triển cơ chế điều khiển lính.'],
+  },
+  {
+    ver: '1.1.2ab',
+    items: ['Tạo loại chế độ game mới với tử thủ chiến hào với sự tấn công của phe Đức.'],
+  },
+  {
+    ver: '1.1.2a',
+    items: ['Tạo cơ chế gọi đồng minh bao gồm tăng và nhóm binh lính.'],
+  },
+  {
+    ver: '1.1.1db',
+    items: ['Phát triển binh lính Liên Xô với Morsin!'],
+  },
+  {
+    ver: '1.1.1da',
+    items: ['Phát triển hành vi của binh lính được chi tiết hơn, nói chuyện với nhau!'],
+  },
+  {
+    ver: '1.1.1d',
+    items: [
+      'Phát triển hành vi của binh lính đã biết trốn sau xe đồng minh, bắn trả về phe địch.',
+      'Cơ chế nổ tung binh lính, hoạt ảnh của binh lính và xe tăng, đồ hoạ được nâng cấp.',
+    ],
+  },
+  {
+    ver: '1.1.1c',
+    items: [
+      'Phát triển map mới, map môi trường demo, chiến hào cơ bản.',
+      'Cơ chế loại đạn HE, đạn pháo tương tác với chiến hào, cơ chế nảy đạn.',
+    ],
+  },
+  {
+    ver: '1.1.1b',
+    items: [
+      'Xuất hiện xe tăng Panzer III và binh lính Đức.',
+      'Điều chỉnh lại cơ chế xích và tốc độ xe tăng theo số máy, cơ chế mô đun trên xe tăng, âm thanh xe tăng chân thật hơn.',
+    ],
+  },
+  {
+    ver: '1.1.1a',
+    items: ['Deploy lần đầu tiên với chế độ T-34-85, điều khiển cơ bản, các loại đạn pháo, súng máy trên xe tăng.'],
+  },
+];
+
 export class MenuController {
   constructor(menuState, callbacks = {}) {
     this.state = menuState;
@@ -138,6 +242,10 @@ export class MenuController {
           this.callbacks.onSetQuality?.(value);
           this.render();
           break;
+        case 'set-settings-tab':
+          this._settingsTab = value || 'general';
+          this.render();
+          break;
         case 'toggle-menu-bgm':
           this.callbacks.onToggleBgm?.();
           this.render();
@@ -153,6 +261,9 @@ export class MenuController {
         case 'reset-campaign-progress':
           this.state.resetProgress();
           this.render();
+          break;
+        case 'open-changelog':
+          this._openChangelogModal();
           break;
         default:
           break;
@@ -201,6 +312,7 @@ export class MenuController {
     }
     if (this.carouselBadgeEl) {
       const hideBadge =
+        screen === MENU_SCREEN.ABOUT ||
         screen === MENU_SCREEN.PAUSE ||
         screen === MENU_SCREEN.PAUSE_CONFIRM_MAIN ||
         screen === MENU_SCREEN.GAME_OVER ||
@@ -264,15 +376,15 @@ export class MenuController {
 
   _renderMainMenu() {
     return `
-      <div class="pc-menu-version-tag" aria-label="Game Version">v.1.1.1b (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> (Phiên bản 1 - beta)</div>
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
           <span class="pc-era-tag">EASTERN FRONT • 1944</span>
           <span class="pc-star">★</span>
         </div>
-        <h1 class="pc-game-title">T-34-85</h1>
-        <div class="pc-game-subtitle">STEEL FRONT • ARMORED COMBAT SIMULATOR</div>
+        <h1 class="pc-game-title">IRON WINTER</h1>
+        <div class="pc-game-subtitle">STEEL FRONT • ARMORED &amp; TACTICAL SIMULATOR</div>
         <div class="pc-menu-divider"></div>
         <nav class="pc-menu-nav" aria-label="Main Menu">
           <button type="button" class="pc-menu-btn primary" data-action="goto" data-value="${MENU_SCREEN.CAMPAIGN_FACTION}">
@@ -312,12 +424,12 @@ export class MenuController {
             <span class="pc-btn-sub">CÀI ĐẶT</span>
           </button>
           <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.ABOUT}">
-            <span class="pc-btn-idx">06</span>
+            <span class="pc-btn-idx">07</span>
             <span class="pc-btn-label">ABOUT</span>
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer">VER 2.6 • WWII ARMOR, BALLISTICS & INFANTRY ENGINE</div>
+        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -470,21 +582,22 @@ export class MenuController {
       nightMode: false,
       volumes: { engine: 85, tracks: 85, cannon: 95, mg: 85, infantry: 85, reload: 90, crew: 95 },
     };
+    const activeTab = this._settingsTab || 'general';
     const channels = [
-      { id: 'engine', label: 'ĐỘNG CƠ (ENGINE)' },
-      { id: 'tracks', label: 'XÍCH XE (TRACKS)' },
-      { id: 'cannon', label: 'PHÁO CHÍNH (CANNON)' },
-      { id: 'mg', label: 'SÚNG MÁY (MG 7.62)' },
-      { id: 'infantry', label: 'BỘ BINH (INFANTRY)' },
-      { id: 'reload', label: 'NẠP ĐẠN (RELOAD)' },
-      { id: 'crew', label: 'HIỆU ỨNG KÍP LÁI' },
+      { id: 'engine', label: 'Động cơ' },
+      { id: 'tracks', label: 'Xích xe' },
+      { id: 'cannon', label: 'Pháo chính' },
+      { id: 'mg', label: 'Súng máy 7.62' },
+      { id: 'infantry', label: 'Bộ binh' },
+      { id: 'reload', label: 'Nạp đạn' },
+      { id: 'crew', label: 'Kíp lái' },
     ];
     const slidersHtml = channels
       .map((c) => {
         const val = snap.volumes[c.id] ?? 85;
         return `
-          <label class="pc-setting-row">
-            <span>${c.label}</span>
+          <label class="pc-clean-slider-row">
+            <span class="pc-clean-label">${c.label}</span>
             <input type="range" min="0" max="100" value="${val}" data-audio-channel="${c.id}" />
             <span class="pc-setting-val" data-audio-val="${c.id}">${val}%</span>
           </label>
@@ -503,126 +616,192 @@ export class MenuController {
       })
       .join('');
 
+    let bodyHtml = '';
+    if (activeTab === 'general') {
+      bodyHtml = `
+        <div class="pc-clean-list">
+          <div class="pc-clean-row pc-clean-row-col">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Chất lượng đồ họa</div>
+              <div class="pc-setting-desc">Chế độ AUTO tự điều chỉnh độ nét theo FPS thực tế</div>
+            </div>
+            <div class="pc-seg-group pc-seg-4">${qualityBtns}</div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Ánh sáng chiến trường</div>
+              <div class="pc-setting-desc">Chọn bối cảnh ban ngày hoặc tác chiến ban đêm</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${!snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">Ban ngày</button>
+              <button type="button" class="pc-seg-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">Ban đêm</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Bắn nhầm đồng minh</div>
+              <div class="pc-setting-desc">Cho phép hỏa lực gây sát thương lên đơn vị phe mình</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">Bật</button>
+              <button type="button" class="pc-seg-btn ${!snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">Tắt</button>
+            </div>
+          </div>
+        </div>
+        <div class="pc-clean-footer">
+          <button type="button" class="pc-danger-btn" data-action="reset-campaign-progress">Đặt lại tiến trình chiến dịch</button>
+        </div>
+      `;
+    } else if (activeTab === 'audio') {
+      bodyHtml = `
+        <div class="pc-clean-list">
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Âm thanh tổng</div>
+              <div class="pc-setting-desc">Bật hoặc tắt toàn bộ âm thanh trò chơi</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${!snap.muted ? 'active' : ''}" data-action="toggle-menu-audio">Bật</button>
+              <button type="button" class="pc-seg-btn ${snap.muted ? 'active danger' : ''}" data-action="toggle-menu-audio">Tắt</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-row">
+            <div class="pc-clean-meta">
+              <div class="pc-setting-name">Nhạc nền</div>
+              <div class="pc-setting-desc">Nhạc menu chính và chế độ Zombie Survival</div>
+            </div>
+            <div class="pc-seg-group">
+              <button type="button" class="pc-seg-btn ${bgmEnabled ? 'active' : ''}" data-action="toggle-menu-bgm">Bật</button>
+              <button type="button" class="pc-seg-btn ${!bgmEnabled ? 'active danger' : ''}" data-action="toggle-menu-bgm">Tắt</button>
+            </div>
+          </div>
+
+          <div class="pc-clean-sliders-grid">
+            <label class="pc-clean-slider-row">
+              <span class="pc-clean-label">Nhạc nền</span>
+              <input type="range" min="0" max="100" value="${bgmVol}" data-bgm-volume />
+              <span class="pc-setting-val" data-bgm-val>${bgmVol}%</span>
+            </label>
+            ${slidersHtml}
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="pc-keybind-grid">
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">XE TĂNG</div>
+            <div class="pc-keybind-row"><span>Tiến / Lùi</span><span><kbd>W</kbd> <kbd>S</kbd></span></div>
+            <div class="pc-keybind-row"><span>Quay thân xe</span><span><kbd>A</kbd> <kbd>D</kbd></span></div>
+            <div class="pc-keybind-row"><span>Xoay tháp pháo</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
+            <div class="pc-keybind-row"><span>Khởi động động cơ</span><span><kbd>I</kbd></span></div>
+          </div>
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">HỎA LỰC & HỆ THỐNG</div>
+            <div class="pc-keybind-row"><span>Bắn pháo chính</span><span><kbd>SPACE</kbd></span></div>
+            <div class="pc-keybind-row"><span>Súng máy DT</span><span><kbd>Z</kbd> <kbd>X</kbd></span></div>
+            <div class="pc-keybind-row"><span>Chọn loại đạn</span><span><kbd>1</kbd>–<kbd>4</kbd></span></div>
+            <div class="pc-keybind-row"><span>Soi giáp X-Ray</span><span><kbd>Y</kbd></span></div>
+          </div>
+          <div class="pc-keybind-group">
+            <div class="pc-col-title">ZOMBIE SURVIVAL</div>
+            <div class="pc-keybind-row"><span>Di chuyển Camera</span><span><kbd>WASD</kbd></span></div>
+            <div class="pc-keybind-row"><span>Phóng to / Thu nhỏ</span><span><kbd>Wheel</kbd></span></div>
+            <div class="pc-keybind-row"><span>Hủy chọn / Đóng</span><span><kbd>Chuột phải</kbd> <kbd>ESC</kbd></span></div>
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="pc-menu-box pc-subscreen pc-settings-box">
         <div class="pc-sub-header">
           <div>
             <div class="pc-sub-kicker">SYSTEM CONFIGURATION</div>
-            <h2 class="pc-sub-title">CÀI ĐẶT HỆ THỐNG (SETTINGS)</h2>
+            <h2 class="pc-sub-title">CÀI ĐẶT</h2>
           </div>
           <button type="button" class="pc-back-btn" data-action="goto" data-value="${this._settingsReturnScreen || MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
         </div>
-        <div class="pc-settings-grid">
-          <div class="pc-settings-col">
-            <div class="pc-col-title">🔊 ÂM THANH & NHẠC NỀN</div>
-            <div class="pc-setting-card">
-              <div class="pc-setting-head">
-                <div>
-                  <div class="pc-setting-name">Âm thanh tổng (Master Audio)</div>
-                  <div class="pc-setting-desc">Bật hoặc tắt toàn bộ âm thanh trong game</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${!snap.muted ? 'active' : ''}" data-action="toggle-menu-audio">${!snap.muted ? '✓ BẬT' : 'BẬT'}</button>
-                  <button type="button" class="pc-seg-btn ${snap.muted ? 'active danger' : ''}" data-action="toggle-menu-audio">${snap.muted ? '✕ TẮT' : 'TẮT'}</button>
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Nhạc nền (BGM)</div>
-                  <div class="pc-setting-desc">Nhạc menu & nhạc riêng chế độ Zombie</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${bgmEnabled ? 'active' : ''}" data-action="toggle-menu-bgm">${bgmEnabled ? '✓ BẬT' : 'BẬT'}</button>
-                  <button type="button" class="pc-seg-btn ${!bgmEnabled ? 'active danger' : ''}" data-action="toggle-menu-bgm">${!bgmEnabled ? '✕ TẮT' : 'TẮT'}</button>
-                </div>
-              </div>
-              <label class="pc-setting-row" style="margin-top:10px;margin-bottom:0;">
-                <span>Âm lượng nhạc nền</span>
-                <input type="range" min="0" max="100" value="${bgmVol}" data-bgm-volume />
-                <span class="pc-setting-val" data-bgm-val>${bgmVol}%</span>
-              </label>
-            </div>
-            <div class="pc-col-title" style="margin-top:12px;">🎚️ BỘ TRỘN HIỆU ỨNG (SFX MIXER)</div>
-            <div class="pc-setting-card">
-              ${slidersHtml}
-            </div>
-          </div>
 
-          <div class="pc-settings-col">
-            <div class="pc-col-title">🎨 ĐỒ HỌA & LUẬT CHIẾN ĐẤU</div>
-            <div class="pc-setting-card">
-              <div class="pc-setting-block">
-                <div class="pc-setting-name">Chất lượng đồ họa (Graphics Quality)</div>
-                <div class="pc-setting-desc">AUTO tự điều chỉnh độ nét theo FPS thực tế của máy</div>
-                <div class="pc-seg-group pc-seg-4" style="margin-top:7px;">
-                  ${qualityBtns}
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Ánh sáng chiến trường</div>
-                  <div class="pc-setting-desc">Chuyển đổi giữa ban ngày và chiến đấu ban đêm</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${!snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">☀️ NGÀY</button>
-                  <button type="button" class="pc-seg-btn ${snap.nightMode ? 'active' : ''}" data-action="toggle-menu-night">🌙 ĐÊM</button>
-                </div>
-              </div>
-              <div class="pc-setting-head" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(124,152,102,0.16);">
-                <div>
-                  <div class="pc-setting-name">Bắn nhầm đồng minh (Friendly Fire)</div>
-                  <div class="pc-setting-desc">Đạn pháo/súng có thể gây sát thương lên quân ta</div>
-                </div>
-                <div class="pc-seg-group">
-                  <button type="button" class="pc-seg-btn ${snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">BẬT</button>
-                  <button type="button" class="pc-seg-btn ${!snap.friendlyFire ? 'active' : ''}" data-action="toggle-menu-ff">TẮT</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="pc-col-title" style="margin-top:12px;">⌨️ PHÍM ĐIỀU KHIỂN NHANH (CONTROLS)</div>
-            <div class="pc-setting-card pc-controls-mini">
-              <div><strong>Xe tăng:</strong> <kbd>W</kbd><kbd>S</kbd> Tiến/Lùi &bull; <kbd>A</kbd><kbd>D</kbd> Quay &bull; <kbd>Q</kbd><kbd>E</kbd>/<kbd>O</kbd><kbd>P</kbd> Tháp pháo</div>
-              <div><strong>Hỏa lực:</strong> <kbd>SPACE</kbd> Pháo &bull; <kbd>Z</kbd>/<kbd>X</kbd> Súng máy &bull; <kbd>1</kbd>-<kbd>4</kbd> Đạn &bull; <kbd>Y</kbd> X-Ray</div>
-              <div><strong>Zombie Mode:</strong> <kbd>WASD</kbd> Camera &bull; <kbd>Wheel</kbd> Zoom &bull; <kbd>Chuột phải</kbd>/<kbd>ESC</kbd> Hủy</div>
-            </div>
-
-            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-              <button type="button" class="pc-danger-btn" data-action="reset-campaign-progress">↺ ĐẶT LẠI TIẾN TRÌNH CHIẾN DỊCH</button>
-            </div>
-          </div>
+        <div class="pc-settings-tabs" role="tablist">
+          <button type="button" class="pc-settings-tab ${activeTab === 'general' ? 'active' : ''}" data-action="set-settings-tab" data-value="general">Chung &amp; Đồ họa</button>
+          <button type="button" class="pc-settings-tab ${activeTab === 'audio' ? 'active' : ''}" data-action="set-settings-tab" data-value="audio">Âm thanh</button>
+          <button type="button" class="pc-settings-tab ${activeTab === 'controls' ? 'active' : ''}" data-action="set-settings-tab" data-value="controls">Điều khiển</button>
         </div>
+
+        ${bodyHtml}
       </div>
     `;
   }
 
   _renderAbout() {
     return `
-      <div class="pc-menu-box pc-subscreen">
-        <div class="pc-sub-header">
-          <div>
-            <div class="pc-sub-kicker">PROJECT BRIEFING</div>
-            <h2 class="pc-sub-title">VỀ CHÚNG TÔI (ABOUT)</h2>
-          </div>
-          <button type="button" class="pc-back-btn" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
-        </div>
-        <div class="pc-about-body">
-          <h3>T-34-85: STEEL FRONT 1944 — WWII ARMORED COMBAT SIMULATOR</h3>
-          <p>Dự án mô phỏng chiến đấu thiết giáp Thế chiến II góc nhìn từ trên xuống, tập trung tái hiện chân thực cơ chế vận hành xe tăng hạng trung Liên Xô <strong>T-34-85 Model 1944</strong> cùng lực lượng bộ binh và pháo binh Mặt trận Phía Đông.</p>
-          <div class="pc-about-grid">
-            <div class="pc-about-card">
-              <div class="pc-col-title">MỤC TIÊU MÔ PHỎNG</div>
-              <ul>
-                <li>Đạn đạo & xuyên giáp thực tế (APHE, APCR, HE, PzGr.39/40, 76.2mm ZiS-3).</li>
-                <li>Mô hình hư hại module bên trong (X-Ray), động cơ, hộp số, xích & kíp lái 5 người.</li>
-                <li>Tương tác chiến hào, hố đạn, phá hủy công sự và AI bộ binh 2 giai đoạn thương vong.</li>
-              </ul>
+      <div class="pc-credits-screen" aria-label="About and Credits">
+        <button type="button" class="pc-back-btn pc-credits-back" data-action="goto" data-value="${MENU_SCREEN.MAIN_MENU}">← QUAY LẠI</button>
+        <div class="pc-credits-viewport">
+          <div class="pc-credits-track">
+            <div class="pc-credits-block">
+              <div class="pc-credits-star">★ ★ ★</div>
+              <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
+              <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
+              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.3f</span> (Phiên bản 1 - beta)</div>
             </div>
-            <div class="pc-about-card">
-              <div class="pc-col-title">THÔNG TIN PHIÊN BẢN</div>
-              <p><strong>Phiên bản:</strong> 2.6.0 (Campaign & Sandbox Restructure)</p>
-              <p><strong>Nền tảng:</strong> HTML5 Canvas2D &bull; ES Modules &bull; Web Audio Synthesizer</p>
-              <p><strong>Phát triển:</strong> T-34-85 Simulator Dev Team</p>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">GIỚI THIỆU DỰ ÁN</div>
+              <p class="pc-credits-text">
+                Dự án mô phỏng chiến đấu thiết giáp Thế chiến II góc nhìn từ trên xuống,<br/>
+                tái hiện chân thực cơ chế vận hành xe tăng hạng trung Liên Xô<br/>
+                <strong>T-34-85 Model 1944</strong> cùng lực lượng bộ binh và pháo binh Mặt trận Phía Đông.
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">HỆ THỐNG MÔ PHỎNG CỐT LÕI</div>
+              <p class="pc-credits-text">
+                Đạn đạo &amp; Xuyên giáp thực tế (APHE, APCR, HE, PzGr.39/40, 76.2mm ZiS-3)<br/>
+                Mô hình hư hại module bên trong (X-Ray), động cơ, hộp số &amp; kíp lái 5 người<br/>
+                Tương tác chiến hào, hố đạn, phá hủy công sự &amp; thương vong bộ binh 2 giai đoạn
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">CHẾ ĐỘ CHƠI</div>
+              <p class="pc-credits-text">
+                Chiến dịch Mặt trận Phía Đông (Campaign)<br/>
+                Huấn luyện T-34-85 tương tác (Tutorial)<br/>
+                Mô phỏng tự do &amp; Trận đánh giả lập (Simulation &amp; Custom Battle)<br/>
+                Sinh tồn Giáng Sinh 10 Waves (Christmas Zombie Survival)
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">KHÍ TÀI &amp; VŨ KHÍ</div>
+              <p class="pc-credits-text">
+                T-34-85 Model 1944 &bull; Panzer III &bull; Pháo ZiS-3 76.2mm<br/>
+                Mosin-Nagant M1891/30 &bull; PPSh-41 &bull; DP-27 &bull; DShK 12.7mm<br/>
+                Pháo phản lực Katyusha &bull; Máy bay yểm trợ Petlyakov Pe-2
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">NỀN TẢNG KỸ THUẬT</div>
+              <p class="pc-credits-text">
+                HTML5 Canvas2D &bull; Vanilla ES Modules &bull; Web Audio Synthesizer
+              </p>
+            </div>
+
+            <div class="pc-credits-block">
+              <div class="pc-credits-role">PHÁT TRIỂN</div>
+              <p class="pc-credits-text"><strong>T-34-85 Simulator Dev Team</strong></p>
+            </div>
+
+            <div class="pc-credits-block" style="margin-top:42px;">
+              <div class="pc-credits-end">CẢM ƠN BẠN ĐÃ TRẢI NGHIỆM TRÒ CHƠI</div>
+              <div class="pc-credits-star" style="margin-top:10px;">★</div>
             </div>
           </div>
         </div>
@@ -745,6 +924,60 @@ export class MenuController {
         </nav>
       </div>
     `;
+  }
+
+  _openChangelogModal() {
+    const host = this.root || document.body;
+    if (!host) return;
+    let modal = document.getElementById('pc-changelog-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pc-changelog-modal';
+      modal.className = 'pc-changelog-modal';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'Version Changelog');
+      const rowsHtml = VERSION_CHANGELOG.map((entry) => {
+        const bullets = entry.items.map((line) => `<li>${line}</li>`).join('');
+        return `
+          <div class="pc-changelog-entry ${entry.latest ? 'is-latest' : ''}">
+            <div class="pc-changelog-ver-row">
+              <span class="pc-changelog-ver">v.${entry.ver}</span>
+              ${entry.latest ? '<span class="pc-changelog-latest-pill">CURRENT</span>' : ''}
+            </div>
+            <ul class="pc-changelog-list">${bullets}</ul>
+          </div>
+        `;
+      }).join('');
+      modal.innerHTML = `
+        <div class="pc-changelog-dialog">
+          <div class="pc-changelog-header">
+            <div>
+              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.3f</div>
+              <h2 class="pc-changelog-title">NHẬT KÝ PHIÊN BẢN (VERSION LOG)</h2>
+            </div>
+            <button type="button" class="pc-changelog-close" id="pc-changelog-close" aria-label="Đóng">✕</button>
+          </div>
+          <div class="pc-changelog-body">${rowsHtml}</div>
+          <div class="pc-changelog-footer">
+            <button type="button" class="pc-menu-btn primary" id="pc-changelog-ok" style="min-width: 140px; justify-content: center;">
+              <span class="pc-btn-label">ĐÓNG (CLOSE)</span>
+            </button>
+          </div>
+        </div>
+      `;
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) this._closeChangelogModal();
+      });
+      modal.querySelector('#pc-changelog-close')?.addEventListener('click', () => this._closeChangelogModal());
+      modal.querySelector('#pc-changelog-ok')?.addEventListener('click', () => this._closeChangelogModal());
+      host.appendChild(modal);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  _closeChangelogModal() {
+    document.getElementById('pc-changelog-modal')?.classList.add('hidden');
   }
 
   _renderPauseConfirmMain() {

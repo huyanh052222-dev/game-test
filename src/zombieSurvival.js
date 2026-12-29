@@ -8,7 +8,7 @@
  * - Progressive Christmas weather (overcast -> heavy snow -> blizzard)
  */
 import { CONFIG } from './config.js';
-import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=64';
+import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=70';
 import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 
 export const ZS_PX_PER_METER = 14;
@@ -22,8 +22,23 @@ export const GRENADE_BLAST_RADIUS_PX = 95;
 export const SOLDIER_GRENADE_CHANCE = 0.20;
 export const SOLDIER_GRENADE_COOLDOWN = 12.0;
 export const SOLDIER_GRENADE_CHECK_INTERVAL = 2.0;
+export const BARBED_WIRE_UNLOCK_WAVE = 5;
 export const BARBED_WIRE_LEN_M = 10;
 export const BARBED_WIRE_LEN_PX = BARBED_WIRE_LEN_M * ZS_PX_PER_METER; // 140px
+export const BARBED_WIRE_DPS = 4;
+export const WATCHTOWER_UNLOCK_WAVE = 3;
+export const MINE_UNLOCK_WAVE = 5;
+export const MINE_COST = 120;
+export const MINE_SPACING_M = 7;
+export const MINE_SPACING_PX = MINE_SPACING_M * ZS_PX_PER_METER; // 98px (7m)
+export const MINE_BLAST_RADIUS_M = 5;
+export const MINE_BLAST_RADIUS_PX = MINE_BLAST_RADIUS_M * ZS_PX_PER_METER; // 70px (5m)
+export const MINE_TRIGGER_RADIUS_PX = 18;
+export const MINE_DAMAGE_MULT = 0.60;
+
+export function computeArtilleryHEDamage(distPx, blastRadiusPx = ARTILLERY_RADIUS_PX) {
+  return Math.max(45, 165 * (1 - distPx / (blastRadiusPx * 1.45)));
+}
 export const MAX_REGULAR_SOLDIERS = 40;
 export const MAX_PPSH_SOLDIERS = 20;
 export const MAX_WATCHTOWERS = 4;
@@ -44,6 +59,12 @@ export const ELITE_ARMORED_POOL_MAX = 30; // Rifle = 2 dmg/hit (15 hits), PPSh-4
 export const ENHANCED_HEAVY_POOL_MAX = 90; // 3x Elite Armored: Rifle = 45 hits, PPSh-41 = 90 hits, Sniper = 15 hits
 export const EXPLOSIVE_WIRE_DESTROY_RADIUS_PX = 5 * ZS_PX_PER_METER; // 70px (5m)
 export const EXPLOSIVE_SOLDIER_CONTACT_PX = 28;
+export const WAVE7_SUBWAVES = [
+  { subwave: 1, count: 20, label: 'ĐỢT 1/4: 20 ENHANCED HEAVY' },
+  { subwave: 2, count: 30, label: 'ĐỢT 2/4: 30 ENHANCED HEAVY' },
+  { subwave: 3, count: 40, label: 'ĐỢT 3/4: 40 ENHANCED HEAVY' },
+  { subwave: 4, count: 60, label: 'ĐỢT 4/4: 60 ENHANCED HEAVY' },
+];
 export const WAVE10_SUBWAVES = [
   { subwave: 1, count: 500, type: 'REGULAR', label: 'SUBWAVE 1/5: 500 NORMAL ZOMBIES' },
   { subwave: 2, count: 100, type: 'EXPLOSIVE', label: 'SUBWAVE 2/5: 100 EXPLOSIVE ZOMBIES' },
@@ -53,6 +74,16 @@ export const WAVE10_SUBWAVES = [
 ];
 export const SNIPER_PROMOTION_CHANCE = 0.35;
 export const DP27_PROMOTION_CHANCE = 0.35;
+export const PROMOTED_RESERVE_AMMO_MULT = 1.35;
+
+export function isPromotedSoldier(s) {
+  return Boolean(s && (s.zsRank === 'VETERAN' || s.zsRank === 'SNIPER' || s.zsRank === 'DP27' || s.zsUnitType === 'DP27'));
+}
+
+export function getEffectiveReserveCapacity(s) {
+  const baseReserve = s?.weaponCfg?.reserveDefault || 30;
+  return isPromotedSoldier(s) ? Math.round(baseReserve * PROMOTED_RESERVE_AMMO_MULT) : baseReserve;
+}
 export const ZOMBIE_DISCOVERY_DURATION = 20.0;
 export const AIRDROP_MIN_CARRIERS = 3;
 export const AIRDROP_CARRY_SPEED_MULT = 0.60; // 40% speed reduction while carrying crate
@@ -72,6 +103,26 @@ export const KATYUSHA_COOLDOWN_SEC = 20.0;
 export const KATYUSHA_TOTAL_ROCKETS = 20;
 export const KATYUSHA_MIN_DRAG_PX = 22;
 export const KATYUSHA_ROCKET_POOL_SIZE = 40;
+export const FLAMETHROWER_UNLOCK_WAVE = 5;
+export const FLAMETHROWER_COST = 150;
+export const MAX_FLAMETHROWERS = 5;
+export const FLAMETHROWER_RANGE_M = 30;
+export const FLAMETHROWER_RANGE_PX = FLAMETHROWER_RANGE_M * ZS_PX_PER_METER; // 420px (30m)
+export const FLAMETHROWER_DIRECT_DPS = 6;
+export const FLAMETHROWER_GROUND_DPS = 3;
+export const FLAMETHROWER_BURN_DURATION = 5.0;
+export const MORTAR_UNLOCK_WAVE = 5;
+export const MORTAR_TEAM_COST = 1100;
+export const MAX_MORTAR_TEAMS = 3;
+export const MORTAR_INITIAL_SHELLS = 15;
+export const MORTAR_FIRE_INTERVAL = 6.0;
+export const MORTAR_MIN_RANGE_M = 20;
+export const MORTAR_MIN_RANGE_PX = MORTAR_MIN_RANGE_M * ZS_PX_PER_METER; // 280px (20m dead zone)
+export const MORTAR_MAX_RANGE_M = 600;
+export const MORTAR_MAX_RANGE_PX = MORTAR_MAX_RANGE_M * ZS_PX_PER_METER; // 8400px
+export const MORTAR_BLAST_RADIUS_M = 5;
+export const MORTAR_BLAST_RADIUS_PX = MORTAR_BLAST_RADIUS_M * ZS_PX_PER_METER; // 70px (5m)
+export const MORTAR_REPLACEMENT_ACCURACY_MULT = 0.75; // 25% accuracy reduction for replacement crew
 export const LOGISTICS_STATE = {
   COMBAT: 'Combat',
   MOVING_TO_SUPPLY: 'MovingToSupply',
@@ -189,7 +240,7 @@ export function getDeployItemInfo(key, wave = 1) {
       cost: `${WATCHTOWER_COST} Gold`,
       accentColor: '#d9b56c',
       rows: [
-        ['Fortification', `${WATCHTOWER_MAX_HP} HP • Max ${MAX_WATCHTOWERS} towers on map`],
+        ['Unlock & Cap', `Wave 0${WATCHTOWER_UNLOCK_WAVE}+ • ${WATCHTOWER_MAX_HP} HP • Max ${MAX_WATCHTOWERS} towers`],
         ['Fixed Garrison', '2 Rifleman (1,200m) + 1 PPSh-41 (500m) — excluded from squad cap'],
         ['Protection', 'Zombies must destroy the tower before garrison ceases fire.'],
       ],
@@ -262,8 +313,8 @@ export function getDeployItemInfo(key, wave = 1) {
       cost: `${ZS_COSTS.BARBED_WIRE_10M} Gold / ${BARBED_WIRE_LEN_M}m`,
       accentColor: '#9eb8cc',
       rows: [
-        ['Unlock', 'Wave 02+ • Indestructible (no HP)'],
-        ['Effect', 'Slows zombies by 70% for 5 seconds on contact (allies unaffected).'],
+        ['Unlock', `Wave 0${BARBED_WIRE_UNLOCK_WAVE}+ • Indestructible (no HP)`],
+        ['Effect', 'Slows zombies by 70% for 5 seconds on contact, dealing 4 DPS (allies unaffected).'],
         ['Usage', 'Drag-to-draw line; snaps to existing wire ends for seamless chains.'],
       ],
     },
@@ -339,6 +390,42 @@ export function getDeployItemInfo(key, wave = 1) {
         ['Rules', `No extra gold for grenades; capped at max ${SOLDIER_MAX_GRENADES} grenades per eligible soldier.`],
       ],
     },
+    FLAMETHROWER: {
+      key: 'FLAMETHROWER',
+      title: 'FLAMETHROWER TROOPER',
+      category: 'ANTI-INFANTRY / AREA DENIAL',
+      cost: `${FLAMETHROWER_COST} Gold`,
+      accentColor: '#ff9642',
+      rows: [
+        ['Unlock & Cap', `Wave 0${FLAMETHROWER_UNLOCK_WAVE}+ • Max ${MAX_FLAMETHROWERS} units on battlefield`],
+        ['Firepower', `${FLAMETHROWER_RANGE_M}m cone (${FLAMETHROWER_DIRECT_DPS} HP/s direct, slows burning zombies) + ${FLAMETHROWER_BURN_DURATION}s ground burn (${FLAMETHROWER_GROUND_DPS} HP/s).`],
+        ['Tactics', 'Prioritizes dense zombie groups; holds safe firing range.'],
+      ],
+    },
+    MORTAR: {
+      key: 'MORTAR',
+      title: '82MM MORTAR TEAM',
+      category: 'LONG-RANGE ARTILLERY',
+      cost: `${MORTAR_TEAM_COST} Gold`,
+      accentColor: '#e0b34c',
+      rows: [
+        ['Unlock & Cap', `Wave 0${MORTAR_UNLOCK_WAVE}+ • Max ${MAX_MORTAR_TEAMS} teams • 2-man crew`],
+        ['Range & Shells', `${MORTAR_MIN_RANGE_M}m–${MORTAR_MAX_RANGE_M}m (0–20m Dead Zone) • ${MORTAR_INITIAL_SHELLS} HE shells (${MORTAR_FIRE_INTERVAL}s CD, ${MORTAR_BLAST_RADIUS_M}m blast).`],
+        ['Crew Rule', 'Nearby allies can replace fallen crew (-25% accuracy); switches to Rifle+Pistol when out of shells.'],
+      ],
+    },
+    MINEFIELD: {
+      key: 'MINEFIELD',
+      title: 'ANTI-PERSONNEL MINEFIELD',
+      category: 'EXPLOSIVE TRAP',
+      cost: `${MINE_COST} Gold / mine`,
+      accentColor: '#e6b86a',
+      rows: [
+        ['Unlock', `Wave 0${MINE_UNLOCK_WAVE}+`],
+        ['Placement', `Drag-to-deploy line • 1 mine every ${MINE_SPACING_M}m (${MINE_COST}G/mine)`],
+        ['Detonation', `Single-use • ${MINE_BLAST_RADIUS_M}m HE blast (60% Artillery damage, zombies only, no friendly fire).`],
+      ],
+    },
   };
   return catalog[key] || null;
 }
@@ -358,6 +445,8 @@ export const ZS_COSTS = {
   AMMO_RESUPPLY: 120,
   WATCHTOWER: 150,
   GRENADE_CRATE_BASE: 40,
+  FLAMETHROWER: 150,
+  MORTAR: 1100,
 };
 
 export function getGrenadeCrateCostForWave(wave) {
@@ -444,6 +533,7 @@ export class ZombiePool {
         pistolHits: 0,
         heavyWounded: false,
         wireSlowTimer: 0,
+        burnSlowTimer: 0,
         hasHelmet: false,
         isEliteArmored: false,
         isEnhancedHelmet: false,
@@ -727,13 +817,16 @@ export class ZombiePool {
         }
       }
     } else {
-      // HE / Artillery / Grenade area damage
+      // HE / Artillery / Grenade / Flame area damage
       z.hp -= dmg;
+      if (kind === 'flame') {
+        z.burnSlowTimer = 0.6;
+      }
       if (z.isEliteArmored && z.maxHp > 0) {
         const armorMax = z.isEnhancedHeavy ? ENHANCED_HEAVY_POOL_MAX : ELITE_ARMORED_POOL_MAX;
         z.armorPool = z.hp <= 0 ? 0 : Math.max(1, Math.round((z.hp / z.maxHp) * armorMax));
       }
-      if (particles) {
+      if (particles && kind !== 'flame' && kind !== 'wire') {
         particles.spawnBloodSplatter?.(hx, hy, angle, z.hp <= 0 ? 5 : 2);
       }
     }
@@ -769,6 +862,7 @@ export class ZombiePool {
       z.pistolHits = 0;
       z.heavyWounded = false;
       z.wireSlowTimer = 0;
+      z.burnSlowTimer = 0;
       z.hasHelmet = false;
       z.isEliteArmored = false;
       z.isEnhancedHelmet = false;
@@ -802,6 +896,7 @@ export class ZombiePool {
         z.pistolHits = 0;
         z.heavyWounded = false;
         z.wireSlowTimer = 0;
+        z.burnSlowTimer = 0;
         z._exploded = false;
         let forcedType = options?.forcedType || null;
         if (!forcedType) {
@@ -1058,6 +1153,9 @@ export class ZombiePool {
       if (z.wireSlowTimer > 0) {
         z.wireSlowTimer = Math.max(0, z.wireSlowTimer - dt);
       }
+      if (z.burnSlowTimer > 0) {
+        z.burnSlowTimer = Math.max(0, z.burnSlowTimer - dt);
+      }
 
       // Check contact with indestructible barbed wire -> 70% slow (0.30x speed) for 5.0s, refreshed on re-contact, non-stacking
       // Explosive Zombie: detonates on barbed wire contact and destroys wires within 5m
@@ -1077,6 +1175,7 @@ export class ZombiePool {
             detonatedOnWire = true;
           } else {
             z.wireSlowTimer = 5.0;
+            z.takeDamage(BARBED_WIRE_DPS * dt, null, z.x, z.y, z.angle, 'wire', null);
           }
           break;
         }
@@ -1115,7 +1214,8 @@ export class ZombiePool {
         uy /= uLen;
         const wireMult = z.wireSlowTimer > 0 ? 0.30 : 1.0;
         const woundMult = z.heavyWounded ? 0.70 : 1.0;
-        const effectiveMult = Math.min(wireMult, woundMult);
+        const burnMult = z.burnSlowTimer > 0 ? 0.50 : 1.0;
+        const effectiveMult = Math.min(wireMult, woundMult, burnMult);
         const step = z.speed * effectiveMult * dt;
         z.x += ux * step;
         z.y += uy * step;
@@ -1427,9 +1527,12 @@ export class ZombiePool {
       }
       ctx.restore();
 
-      // Status indicator bar above slowed zombie (wire slow = icy blue, heavy wound = amber)
+      // Status indicator bar above slowed zombie (wire slow = icy blue, burn slow = flame orange, heavy wound = amber)
       if (z.wireSlowTimer > 0) {
         ctx.fillStyle = '#7ec8f2';
+        ctx.fillRect(z.x - 5, z.y - 14, 10, 2.5);
+      } else if (z.burnSlowTimer > 0) {
+        ctx.fillStyle = '#ff6a2b';
         ctx.fillRect(z.x - 5, z.y - 14, 10, 2.5);
       } else if (z.heavyWounded) {
         ctx.fillStyle = '#f0a838';
@@ -1491,6 +1594,10 @@ export class ZombieSurvivalManager {
     this.acidPools = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1501,6 +1608,7 @@ export class ZombieSurvivalManager {
     this.foxholes = [];
     this.trenches = [];
     this.barbedWires = [];
+    this.mines = [];
     this.watchtowers = [];
     this.craters = [];
     this.deadTrees = [];
@@ -1514,6 +1622,7 @@ export class ZombieSurvivalManager {
     this.buildTool = null;
     this.trenchDragStart = null;
     this.wireDragStart = null;
+    this.mineDragStart = null;
     this.airSupportDragStart = null;
     this.airSupportDragEnd = null;
     this.katyushaDragStart = null;
@@ -1557,10 +1666,18 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.burnZones = [];
+    this.scorchMarks = [];
+    this.mortarTeams = [];
+    this.activeMortarShells = [];
     this.activeFlashGlows = [];
     this._flashGlowCanvas = null;
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1619,6 +1736,10 @@ export class ZombieSurvivalManager {
     this.acidPools = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1628,10 +1749,12 @@ export class ZombieSurvivalManager {
     this.foxholes = [];
     this.trenches = [];
     this.barbedWires = [];
+    this.mines = [];
     this.watchtowers = [];
     this.buildTool = null;
     this.trenchDragStart = null;
     this.wireDragStart = null;
+    this.mineDragStart = null;
     this.showDeployZone = true;
     this.airdrop = null;
     this.lastDeliveredRounds = 0;
@@ -1658,9 +1781,17 @@ export class ZombieSurvivalManager {
     this.activeGrenades = [];
     this.groundMarks = [];
     this.acidPools = [];
+    this.burnZones = [];
+    this.scorchMarks = [];
+    this.mortarTeams = [];
+    this.activeMortarShells = [];
     this.activeFlashGlows = [];
     this.specialWaveBanner = null;
     this._shownSpecialWaves = new Set();
+    this.wave7Subwave = 0;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = 0;
+    this.wave7SubwaveSpawned = 0;
     this.wave10Subwave = 0;
     this.wave10BreakTimer = 0;
     this.wave10SubwaveTarget = 0;
@@ -1836,35 +1967,42 @@ export class ZombieSurvivalManager {
     let s = 918273;
     const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 
-    // Seamless 512x512 high-frequency winter snow crystals, frozen soil pores & pebble micro-relief
-    for (let i = 0; i < 4200; i++) {
+    // Seamless 512x512 crisp winter snow surface: fine wind-swept ripples & frost crystals (zero blocky squares)
+    for (let i = 0; i < 2400; i++) {
       const x = rand() * tileSize;
       const y = rand() * tileSize;
       const pick = rand();
-      if (pick < 0.44) {
-        tctx.fillStyle = 'rgba(255, 255, 255, 0.36)'; // bright frost crystal glint
-        tctx.fillRect(x, y, 1.4, 1.4);
-      } else if (pick < 0.78) {
-        tctx.fillStyle = 'rgba(130, 146, 162, 0.28)'; // wind-scoured ice micro-shadow
-        tctx.fillRect(x, y, 1.8 + rand() * 2.2, 1.0);
+      if (pick < 0.55) {
+        tctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        tctx.beginPath();
+        tctx.arc(x, y, 0.5 + rand() * 0.65, 0, Math.PI * 2);
+        tctx.fill();
+      } else if (pick < 0.88) {
+        tctx.fillStyle = 'rgba(138, 156, 174, 0.14)';
+        tctx.beginPath();
+        tctx.ellipse(x, y, 2.5 + rand() * 4.0, 0.8 + rand() * 0.7, 0.15, 0, Math.PI * 2);
+        tctx.fill();
       } else {
-        tctx.fillStyle = 'rgba(72, 60, 49, 0.26)'; // frozen mud / grit speck
-        tctx.fillRect(x, y, 1.6, 1.6);
+        tctx.fillStyle = 'rgba(84, 72, 60, 0.12)';
+        tctx.beginPath();
+        tctx.arc(x, y, 0.6 + rand() * 0.7, 0, Math.PI * 2);
+        tctx.fill();
       }
     }
-    // Fine wind-blown snow micro-striations (wrapped horizontally for seamless tiling)
-    tctx.strokeStyle = 'rgba(242, 248, 255, 0.18)';
-    tctx.lineWidth = 0.9;
+    // Smooth wind-blown snowdrift micro-striations (wrapped seamlessly)
+    tctx.strokeStyle = 'rgba(246, 251, 255, 0.24)';
+    tctx.lineWidth = 1.0;
+    tctx.lineCap = 'round';
     tctx.beginPath();
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 140; i++) {
       const x = rand() * tileSize;
       const y = rand() * tileSize;
-      const len = 8 + rand() * 18;
+      const len = 14 + rand() * 28;
       tctx.moveTo(x, y);
-      tctx.lineTo(x + len, y + len * 0.14);
+      tctx.quadraticCurveTo(x + len * 0.5, y - 1.5, x + len, y + len * 0.12);
       if (x + len > tileSize) {
         tctx.moveTo(x - tileSize, y);
-        tctx.lineTo(x - tileSize + len, y + len * 0.14);
+        tctx.quadraticCurveTo(x - tileSize + len * 0.5, y - 1.5, x - tileSize + len, y + len * 0.12);
       }
     }
     tctx.stroke();
@@ -1954,13 +2092,22 @@ export class ZombieSurvivalManager {
       ctx.restore();
     }
 
-    // Fine winter micro-grain & wind-blown snow ripples for close-up sharpness
-    for (let i = 0; i < 1600; i++) {
+    // Smooth wind-sculpted snowdrift waves across the steppe (replaces blurry stretched fillRect specks)
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 240; i++) {
       const rx = rand() * size;
       const ry = rand() * size;
-      ctx.fillStyle = rand() < 0.55 ? 'rgba(246, 251, 255, 0.30)' : 'rgba(98, 90, 82, 0.22)';
-      ctx.fillRect(rx, ry, 2.2 + rand() * 4.5, 1.1 + rand() * 1.6);
+      const rLen = 30 + rand() * 75;
+      const ang = 0.18 + (rand() - 0.5) * 0.22;
+      ctx.strokeStyle = rand() < 0.62 ? 'rgba(244, 250, 255, 0.24)' : 'rgba(138, 156, 174, 0.18)';
+      ctx.lineWidth = 2.0 + rand() * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.quadraticCurveTo(rx + Math.cos(ang) * rLen * 0.5, ry + Math.sin(ang) * rLen * 0.5 - 3, rx + Math.cos(ang) * rLen, ry + Math.sin(ang) * rLen);
+      ctx.stroke();
     }
+    ctx.restore();
 
     // 4. Old tank track ruts & displaced snow ridges across the winter plain
     ctx.save();
@@ -2075,65 +2222,58 @@ export class ZombieSurvivalManager {
       ctx.rotate(cr.rot);
       ctx.scale(1, cr.ecc);
 
-      // Irregular 14-point jagged outer ejecta lip (zero per-frame gradient allocation for stable FPS)
-      ctx.fillStyle = 'rgba(78, 66, 54, 0.42)';
+      // 1. Soft feathered soot & mud ejecta halo (no harsh polygon edges)
+      const outerGrad = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.55);
+      outerGrad.addColorStop(0, 'rgba(32, 25, 20, 0.78)');
+      outerGrad.addColorStop(0.55, 'rgba(64, 53, 43, 0.52)');
+      outerGrad.addColorStop(0.82, 'rgba(92, 80, 68, 0.18)');
+      outerGrad.addColorStop(1, 'rgba(92, 80, 68, 0)');
+      ctx.fillStyle = outerGrad;
       ctx.beginPath();
-      for (let v = 0; v < 14; v++) {
-        const va = (v * Math.PI * 2) / 14;
-        const vr = r * (1.28 + Math.sin(v * 2.7 + cr.rot * 3) * 0.16);
-        const vx = Math.cos(va) * vr;
-        const vy = Math.sin(va) * vr;
-        if (v === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
+      ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
       ctx.fill();
 
-      // Mid crater wall
-      ctx.fillStyle = 'rgba(48, 39, 31, 0.86)';
-      ctx.beginPath();
-      for (let v = 0; v < 12; v++) {
-        const va = (v * Math.PI * 2) / 12;
-        const vr = r * (0.90 + Math.cos(v * 3.1 + cr.rot) * 0.09);
-        const vx = Math.cos(va) * vr;
-        const vy = Math.sin(va) * vr;
-        if (v === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      // Deep shaded crater bowl core (offset NW for 2.5D depth)
-      ctx.fillStyle = `rgba(20, 16, 13, ${(0.68 + cr.depth * 0.26).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.14, -r * 0.14, r * 0.56, r * 0.50, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Crisp radial earth cracks & scattered rubble chunks around crater lip
-      ctx.strokeStyle = 'rgba(28, 22, 18, 0.62)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      for (let k = 0; k < 5; k++) {
-        const ka = cr.rot + k * 1.25;
-        ctx.moveTo(Math.cos(ka) * r * 0.84, Math.sin(ka) * r * 0.84);
-        ctx.lineTo(Math.cos(ka) * r * 1.38, Math.sin(ka) * r * 1.38);
-      }
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(62, 52, 42, 0.84)';
-      for (let k = 0; k < 5; k++) {
-        const ka = cr.rot + k * 1.25 + 0.38;
-        ctx.fillRect(Math.cos(ka) * r * 1.06 - 1.5, Math.sin(ka) * r * 1.06 - 1.5, 3.2, 2.6);
+      // 2. Radial blast dirt & soot splatter rays (tapered, organic)
+      ctx.strokeStyle = 'rgba(42, 34, 27, 0.45)';
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 14; k++) {
+        const ka = cr.rot + k * 0.448 + Math.sin(k * 3.1) * 0.15;
+        const len = r * (1.25 + (k % 3) * 0.24);
+        ctx.lineWidth = 2.6 - (k % 3) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ka) * r * 0.62, Math.sin(ka) * r * 0.62);
+        ctx.lineTo(Math.cos(ka) * len, Math.sin(ka) * len);
+        ctx.stroke();
       }
 
-      // Partial snow drifted into crater lee side & sunlit SE rim
-      ctx.fillStyle = 'rgba(232, 241, 249, 0.54)';
+      // 3. Deep shaded crater bowl core with directional 2.5D depth
+      const bowlGrad = ctx.createRadialGradient(-r * 0.18, -r * 0.18, r * 0.08, 0, 0, r * 0.92);
+      bowlGrad.addColorStop(0, `rgba(14, 11, 9, ${(0.82 + cr.depth * 0.14).toFixed(2)})`);
+      bowlGrad.addColorStop(0.58, 'rgba(34, 27, 21, 0.85)');
+      bowlGrad.addColorStop(0.88, 'rgba(66, 56, 46, 0.45)');
+      bowlGrad.addColorStop(1, 'rgba(66, 56, 46, 0)');
+      ctx.fillStyle = bowlGrad;
       ctx.beginPath();
-      ctx.ellipse(r * 0.24, r * 0.16, r * 0.46, r * 0.28, 0.35, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(242, 248, 253, 0.52)';
-      ctx.lineWidth = 2.0;
+
+      // 4. Scattered frozen soil clods & frost rim highlight
+      ctx.fillStyle = 'rgba(54, 44, 36, 0.78)';
+      for (let k = 0; k < 7; k++) {
+        const ka = cr.rot + k * 0.9 + 0.3;
+        const crDist = r * (1.02 + (k % 2) * 0.22);
+        ctx.beginPath();
+        ctx.arc(Math.cos(ka) * crDist, Math.sin(ka) * crDist, 1.4 + (k % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(232, 241, 249, 0.44)';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.02, -0.35, 1.35);
+      ctx.ellipse(r * 0.24, r * 0.16, r * 0.42, r * 0.24, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(242, 248, 253, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.96, -0.35, 1.35);
       ctx.stroke();
 
       ctx.restore();
@@ -2182,26 +2322,35 @@ export class ZombieSurvivalManager {
       } else if (p.type === 'abandoned_sandbags' || p.type === 'base_sandbags') {
         const count = p.type === 'base_sandbags' ? 5 : 4;
         for (let b = 0; b < count; b++) {
-          const bx = (b - (count - 1) * 0.5) * 6.5;
+          const bx = (b - (count - 1) * 0.5) * 6.4;
           const by = Math.abs(b - (count - 1) * 0.5) * 1.8;
-          ctx.fillStyle = p.type === 'base_sandbags' ? '#92856e' : '#7d7463';
-          ctx.strokeStyle = '#332d25';
-          ctx.lineWidth = 0.9;
+          // Soft AO shadow per bag
+          ctx.fillStyle = 'rgba(18, 22, 28, 0.32)';
           ctx.beginPath();
-          ctx.ellipse(bx, by, 4.3, 2.6, 0, 0, Math.PI * 2);
+          ctx.ellipse(bx + 0.8, by + 1.1, 4.5, 2.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 3D directional burlap gradient
+          const bagGrad = ctx.createLinearGradient(bx, by - 2.6, bx, by + 2.6);
+          bagGrad.addColorStop(0, p.type === 'base_sandbags' ? '#aba088' : '#968b76');
+          bagGrad.addColorStop(0.6, p.type === 'base_sandbags' ? '#857862' : '#736857');
+          bagGrad.addColorStop(1, '#4c4336');
+          ctx.fillStyle = bagGrad;
+          ctx.strokeStyle = 'rgba(38, 32, 26, 0.72)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, 4.3, 2.5, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          // Burlap center seam & stitched ends
-          ctx.strokeStyle = 'rgba(54, 46, 38, 0.55)';
-          ctx.lineWidth = 0.65;
+          // Burlap seam & snow dusting
+          ctx.strokeStyle = 'rgba(54, 46, 38, 0.42)';
+          ctx.lineWidth = 0.55;
           ctx.beginPath();
-          ctx.moveTo(bx - 2.6, by);
-          ctx.lineTo(bx + 2.6, by);
+          ctx.moveTo(bx - 2.5, by);
+          ctx.lineTo(bx + 2.5, by);
           ctx.stroke();
-          // Frost/snow cap
-          ctx.fillStyle = 'rgba(238, 245, 252, 0.50)';
+          ctx.fillStyle = 'rgba(240, 247, 254, 0.58)';
           ctx.beginPath();
-          ctx.ellipse(bx - 0.6, by - 0.7, 2.5, 1.1, 0, 0, Math.PI * 2);
+          ctx.ellipse(bx - 0.5, by - 0.8, 2.7, 1.15, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (p.type === 'crates' || p.type === 'base_depot') {
@@ -2286,9 +2435,12 @@ export class ZombieSurvivalManager {
     let regular = 0;
     let ppsh = 0;
     let dp27 = 0;
+    let flamethrower = 0;
     for (const s of infantry) {
-      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s._zsTowerGarrison) continue;
-      if (s.zsUnitType === 'DP27' || s.weaponCfg?.id === 'DP_27' || s.weaponId === 'DP_27') {
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s._zsTowerGarrison || s._zsMortarInherentCrew) continue;
+      if (s.zsUnitType === 'FLAMETHROWER') {
+        flamethrower += 1;
+      } else if (s.zsUnitType === 'DP27' || s.weaponCfg?.id === 'DP_27' || s.weaponId === 'DP_27') {
         dp27 += 1;
       } else if (s.zsUnitType === 'PPSH' || s.weaponId === 'PPSH_41') {
         ppsh += 1;
@@ -2296,7 +2448,7 @@ export class ZombieSurvivalManager {
         regular += 1;
       }
     }
-    return { regular, ppsh, dp27, total: regular + ppsh + dp27 };
+    return { regular, ppsh, dp27, flamethrower, total: regular + ppsh + dp27 + flamethrower };
   }
 
   getMaxSquad() {
@@ -2358,6 +2510,311 @@ export class ZombieSurvivalManager {
     }
     this._flashGlowCanvas = c;
     return c;
+  }
+
+  _updateFlamethrowers(dt, infantry = [], particles = null) {
+    for (let i = 0; i < infantry.length; i++) {
+      const s = infantry[i];
+      if (!s || !s.alive || s.isZombie || s.faction !== 'soviet' || s.zsUnitType !== 'FLAMETHROWER') continue;
+      if (s._zsCarryingCrate || s._zsMortarMoving) {
+        s._isFlaming = false;
+        continue;
+      }
+      s._flamePhase = (s._flamePhase || 0) + dt;
+      if ((s._flameZoneCooldown || 0) > 0) s._flameZoneCooldown = Math.max(0, s._flameZoneCooldown - dt);
+
+      // Query zombies within 30m (420px) attack range
+      const inRange = this.zombies.queryRadius(s.x, s.y, FLAMETHROWER_RANGE_PX);
+      if (inRange.length === 0) {
+        s._isFlaming = false;
+        s.aiState = 'IDLE';
+        continue;
+      }
+
+      // Prioritize densest zombie cluster inside 30m cone without advancing into danger
+      let bestTarget = inRange[0];
+      let bestScore = -1;
+      for (let a = 0; a < inRange.length; a++) {
+        const cand = inRange[a];
+        if (!cand.alive) continue;
+        const cAng = Math.atan2(cand.y - s.y, cand.x - s.x);
+        let clusterCount = 0;
+        for (let b = 0; b < inRange.length; b++) {
+          const other = inRange[b];
+          if (!other.alive) continue;
+          const oAng = Math.atan2(other.y - s.y, other.x - s.x);
+          let diff = oAng - cAng;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) <= 0.48) clusterCount += 1;
+        }
+        if (clusterCount > bestScore) {
+          bestScore = clusterCount;
+          bestTarget = cand;
+        }
+      }
+
+      const desiredAngle = Math.atan2(bestTarget.y - s.y, bestTarget.x - s.x);
+      let da = desiredAngle - s.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      s.angle += da * Math.min(1, dt * 10);
+      s._isFlaming = true;
+      s.aiState = 'FIRING';
+
+      // Direct 6 HP/sec flame damage to all zombies in 30m cone
+      const directDmg = FLAMETHROWER_DIRECT_DPS * dt;
+      for (let k = 0; k < inRange.length; k++) {
+        const z = inRange[k];
+        if (!z.alive) continue;
+        const zAng = Math.atan2(z.y - s.y, z.x - s.x);
+        let diff = zAng - s.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= 0.50) {
+          z.takeDamage(directDmg, null, z.x, z.y, s.angle, 'flame', null);
+        }
+      }
+
+      // Create/refresh 5-second ground burn zone (3 HP/sec)
+      if ((s._flameZoneCooldown || 0) <= 0) {
+        s._flameZoneCooldown = 0.85;
+        const gx = s.x + Math.cos(s.angle) * Math.min(FLAMETHROWER_RANGE_PX * 0.72, Math.hypot(bestTarget.x - s.x, bestTarget.y - s.y));
+        const gy = s.y + Math.sin(s.angle) * Math.min(FLAMETHROWER_RANGE_PX * 0.72, Math.hypot(bestTarget.x - s.x, bestTarget.y - s.y));
+        if (this.burnZones.length >= 30) this.burnZones.shift();
+        this.burnZones.push({
+          x: gx,
+          y: gy,
+          radius: 34,
+          timer: FLAMETHROWER_BURN_DURATION,
+          maxTimer: FLAMETHROWER_BURN_DURATION,
+          phase: Math.random() * 6,
+        });
+        particles?.spawnSmokeCloud?.(gx, gy, 3, 12, 1.5, 0.35, 95);
+      }
+    }
+  }
+
+  _updateBurnZones(dt) {
+    for (let i = this.burnZones.length - 1; i >= 0; i--) {
+      const bz = this.burnZones[i];
+      bz.timer -= dt;
+      bz.phase += dt * 11;
+      if (bz.timer > 0) {
+        const hits = this.zombies.queryRadius(bz.x, bz.y, bz.radius);
+        const dmg = FLAMETHROWER_GROUND_DPS * dt;
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (z.alive) z.takeDamage(dmg, null, z.x, z.y, 0, 'flame', null);
+        }
+      } else {
+        this.burnZones.splice(i, 1);
+        // Purely visual scorch mark (deals zero damage)
+        if (this.scorchMarks.length >= 60) this.scorchMarks.shift();
+        this.scorchMarks.push({ x: bz.x, y: bz.y, radius: bz.radius * 0.92, rot: Math.random() * Math.PI * 2 });
+      }
+    }
+  }
+
+  _updateMortarTeams(dt, infantry = [], particles = null, sound = null, camera = null) {
+    if (!this.mortarTeams || this.mortarTeams.length === 0) return;
+
+    for (let i = 0; i < this.mortarTeams.length; i++) {
+      const mt = this.mortarTeams[i];
+      if (!mt || mt.destroyed) continue;
+      if (mt.fireCooldown > 0) mt.fireCooldown = Math.max(0, mt.fireCooldown - dt);
+      if (mt.fireAnimTimer > 0) mt.fireAnimTimer = Math.max(0, mt.fireAnimTimer - dt);
+
+      // Resolve living crew assigned to this mortar
+      const crew = [];
+      for (let k = 0; k < mt.crewIds.length; k++) {
+        const cid = mt.crewIds[k];
+        const sol = infantry.find((s) => s && s.id === cid && s.alive && !s.isZombie);
+        if (sol) crew.push(sol);
+      }
+
+      // If BOTH crew members are dead, recruit up to 2 nearby living allied soldiers to replace them
+      if (crew.length === 0) {
+        mt.state = 'UNMANNED';
+        mt.statusText = 'UNMANNED';
+        const candidates = infantry
+          .filter(
+            (s) =>
+              s &&
+              s.alive &&
+              !s.isZombie &&
+              s.faction === 'soviet' &&
+              !s._zsTowerGarrison &&
+              !s._zsMortarId &&
+              !s._zsCarryingCrate &&
+              s.zsUnitType !== 'FLAMETHROWER'
+          )
+          .sort((a, b) => Math.hypot(a.x - mt.x, a.y - mt.y) - Math.hypot(b.x - mt.x, b.y - mt.y));
+
+        const needed = Math.min(2, candidates.length);
+        mt.crewIds = [];
+        for (let r = 0; r < needed; r++) {
+          const rep = candidates[r];
+          rep._zsMortarId = mt.id;
+          rep._zsMortarRole = r === 0 ? 'GUNNER' : 'LOADER';
+          rep._zsMortarSlotOffset = r === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 };
+          rep._zsMortarMoving = true;
+          rep._zsMortarStay = true;
+          rep._zsOperatingMortar = mt.shellsLeft > 0;
+          rep._zsMortarAnimPhase = 0;
+          rep._zsMortarRecoil = 0;
+          if (r === 1 && mt.shellsLeft <= 0) rep.usingBackupPistol = true;
+          mt.crewIds.push(rep.id);
+          crew.push(rep);
+        }
+        if (needed > 0) {
+          mt.isReplacementCrew = true;
+          mt.accuracyMultiplier = MORTAR_REPLACEMENT_ACCURACY_MULT; // 25% accuracy reduction
+        } else {
+          continue;
+        }
+      }
+
+      // Move replacement crew into position & lock operating crew to mortar station
+      let readyCrewCount = 0;
+      for (let c = 0; c < crew.length; c++) {
+        const s = crew[c];
+        const off = s._zsMortarSlotOffset || (c === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 });
+        const gx = mt.x + off.dx;
+        const gy = mt.y + off.dy;
+        const distSlot = Math.hypot(gx - s.x, gy - s.y);
+        if (distSlot > 6) {
+          s._zsMortarMoving = true;
+          const step = Math.min(distSlot, 78 * dt);
+          const ang = Math.atan2(gy - s.y, gx - s.x);
+          s.x += Math.cos(ang) * step;
+          s.y += Math.sin(ang) * step;
+          s.angle = ang;
+          s._movePhase = (s._movePhase || 0) + dt * 9;
+          s.aiState = 'WALKING';
+        } else {
+          s._zsMortarMoving = false;
+          s.x = gx;
+          s.y = gy;
+          readyCrewCount += 1;
+          s._zsMortarRecoil = mt.fireAnimTimer > 0 ? Math.min(1, mt.fireAnimTimer / 0.35) : 0;
+          s._zsMortarAnimPhase = (s._zsMortarAnimPhase || 0) + dt * 4.5;
+          if (mt.shellsLeft > 0) {
+            s._zsOperatingMortar = true;
+            s.angle = mt.angle;
+          } else {
+            // Out of mortar shells: switch to personal weapons (1 Rifle, 1 Pistol) while staying at mortar
+            s._zsOperatingMortar = false;
+            if (c === 1) s.usingBackupPistol = true;
+            else s.usingBackupPistol = false;
+          }
+        }
+      }
+
+      if (mt.shellsLeft <= 0) {
+        mt.state = 'OUT_OF_AMMO';
+        mt.statusText = 'OUT OF AMMO (DEFENSE)';
+        continue;
+      }
+
+      if (readyCrewCount === 0) {
+        mt.state = 'DEPLOYING';
+        mt.statusText = 'CREW MOVING';
+        continue;
+      }
+
+      // Scan zombies in 20m-600m range (0-20m is strict Dead Zone)
+      const allZombies = this.zombies.activeZombies;
+      let bestTarget = null;
+      let bestDist = Infinity;
+      let hasTooClose = false;
+      for (let zIdx = 0; zIdx < allZombies.length; zIdx++) {
+        const z = allZombies[zIdx];
+        if (!z || !z.alive) continue;
+        const d = Math.hypot(z.x - mt.x, z.y - mt.y);
+        if (d < MORTAR_MIN_RANGE_PX) {
+          hasTooClose = true;
+          continue;
+        }
+        if (d <= MORTAR_MAX_RANGE_PX && d < bestDist) {
+          bestDist = d;
+          bestTarget = z;
+        }
+      }
+
+      if (!bestTarget) {
+        if (hasTooClose) {
+          mt.state = 'TARGET_TOO_CLOSE';
+          mt.statusText = 'TARGET TOO CLOSE';
+        } else {
+          mt.state = mt.fireCooldown > 0 ? 'RELOADING' : 'READY';
+          mt.statusText = mt.fireCooldown > 0 ? `RELOAD ${Math.ceil(mt.fireCooldown)}S` : 'READY';
+        }
+        continue;
+      }
+
+      mt.angle = Math.atan2(bestTarget.y - mt.y, bestTarget.x - mt.x);
+      if (mt.fireCooldown > 0) {
+        mt.state = 'RELOADING';
+        mt.statusText = `RELOAD ${Math.ceil(mt.fireCooldown)}S`;
+        continue;
+      }
+
+      // Fire 1 mortar shell (8s cooldown, 5m blast radius, 25% accuracy penalty if replacement crew)
+      mt.shellsLeft -= 1;
+      mt.fireCooldown = MORTAR_FIRE_INTERVAL;
+      mt.fireAnimTimer = 0.65;
+      mt.state = 'FIRING';
+      mt.statusText = 'FIRING';
+
+      const scatterPx = 18 / (mt.accuracyMultiplier || 1.0);
+      const sAng = Math.random() * Math.PI * 2;
+      const sRad = Math.random() * scatterPx;
+      const tx = bestTarget.x + Math.cos(sAng) * sRad;
+      const ty = bestTarget.y + Math.sin(sAng) * sRad;
+      this.activeMortarShells.push({
+        startX: mt.x,
+        startY: mt.y,
+        targetX: tx,
+        targetY: ty,
+        x: mt.x,
+        y: mt.y,
+        z: 0,
+        elapsed: 0,
+        flightDuration: 1.1,
+      });
+      particles?.spawnSmokeCloud?.(mt.x, mt.y, 4, 14, 1.4, 0.4, 140);
+      sound?.playCannon?.();
+    }
+  }
+
+  _updateMortarShells(dt, particles = null, sound = null, camera = null) {
+    for (let i = this.activeMortarShells.length - 1; i >= 0; i--) {
+      const sh = this.activeMortarShells[i];
+      sh.elapsed += dt;
+      const t = Math.min(1, sh.elapsed / sh.flightDuration);
+      sh.x = sh.startX + (sh.targetX - sh.startX) * t;
+      sh.y = sh.startY + (sh.targetY - sh.startY) * t;
+      sh.z = Math.sin(t * Math.PI) * 165;
+      if (t >= 1) {
+        this.activeMortarShells.splice(i, 1);
+        const hits = this.zombies.queryRadius(sh.targetX, sh.targetY, MORTAR_BLAST_RADIUS_PX);
+        for (let k = 0; k < hits.length; k++) {
+          const z = hits[k];
+          if (!z.alive) continue;
+          const dImpact = Math.hypot(z.x - sh.targetX, z.y - sh.targetY);
+          if (dImpact > MORTAR_BLAST_RADIUS_PX) continue;
+          const dmg = Math.max(50, 165 * (1 - dImpact / (MORTAR_BLAST_RADIUS_PX * 1.45)));
+          z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - sh.targetY, z.x - sh.targetX), 'he');
+        }
+        this._stampGroundMark('ARTILLERY', sh.targetX, sh.targetY, 0);
+        this._spawnFlashGlow(sh.targetX, sh.targetY, 105, 0.34);
+        particles?.spawnSoilExplosion?.(sh.targetX, sh.targetY, 1.0);
+        particles?.spawnSmokeCloud?.(sh.targetX, sh.targetY, 12, 34, 3.2, 0.65, 95);
+        camera?.addShake?.(4.2);
+        sound?.playExplosion?.();
+      }
+    }
   }
 
   _notify(msg, dur = 2.6) {
@@ -2422,14 +2879,21 @@ export class ZombieSurvivalManager {
   }
 
   validatePlacement(tool, x, y, infantry = [], x2 = x, y2 = y) {
-    if (tool === 'REGULAR' || tool === 'PPSH') {
+    if (tool === 'REGULAR' || tool === 'PPSH' || tool === 'FLAMETHROWER') {
       const isPpsh = tool === 'PPSH';
-      const cost = isPpsh ? ZS_COSTS.PPSH_SOLDIER : ZS_COSTS.REGULAR_SOLDIER;
+      const isFlame = tool === 'FLAMETHROWER';
+      const cost = isFlame ? FLAMETHROWER_COST : (isPpsh ? ZS_COSTS.PPSH_SOLDIER : ZS_COSTS.REGULAR_SOLDIER);
       const counts = this.getDefenderTypeCounts(infantry);
+      if (isFlame && this.wave < FLAMETHROWER_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${FLAMETHROWER_UNLOCK_WAVE}`, cost };
+      }
+      if (isFlame && counts.flamethrower >= MAX_FLAMETHROWERS) {
+        return { ok: false, reason: `FLAMETHROWER LIMIT (${counts.flamethrower}/${MAX_FLAMETHROWERS})`, cost };
+      }
       if (isPpsh && counts.ppsh >= MAX_PPSH_SOLDIERS) {
         return { ok: false, reason: `PPSH-41 LIMIT (${counts.ppsh}/${MAX_PPSH_SOLDIERS})`, cost };
       }
-      if (!isPpsh && counts.regular >= MAX_REGULAR_SOLDIERS) {
+      if (!isPpsh && !isFlame && counts.regular >= MAX_REGULAR_SOLDIERS) {
         return { ok: false, reason: `RIFLEMAN LIMIT (${counts.regular}/${MAX_REGULAR_SOLDIERS})`, cost };
       }
       if (counts.total >= this.getMaxSquad()) {
@@ -2439,6 +2903,30 @@ export class ZombieSurvivalManager {
       if (this._isPointBlockedByObstacle(x, y, 10, infantry)) return { ok: false, reason: 'POSITION OCCUPIED', cost };
       if (!this.economy.canAfford(cost)) return { ok: false, reason: `NEED ${cost}G`, cost };
       return { ok: true, reason: '', cost };
+    }
+    if (tool === 'MORTAR') {
+      const mortarCount = this.mortarTeams.filter((m) => !m.destroyed).length;
+      if (this.wave < MORTAR_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${MORTAR_UNLOCK_WAVE}`, cost: MORTAR_TEAM_COST };
+      }
+      if (mortarCount >= MAX_MORTAR_TEAMS) {
+        return { ok: false, reason: `MORTAR LIMIT (${mortarCount}/${MAX_MORTAR_TEAMS})`, cost: MORTAR_TEAM_COST };
+      }
+      if (Math.hypot(x - this.centerX, y - this.centerY) > DEPLOY_RADIUS_PX - 8) {
+        return { ok: false, reason: 'OUTSIDE 15M DEPLOY ZONE', cost: MORTAR_TEAM_COST };
+      }
+      if (this._isPointBlockedByObstacle(x, y, 16, [])) {
+        return { ok: false, reason: 'POSITION BLOCKED', cost: MORTAR_TEAM_COST };
+      }
+      for (const m of this.mortarTeams) {
+        if (!m.destroyed && Math.hypot(m.x - x, m.y - y) < 46) {
+          return { ok: false, reason: 'TOO CLOSE TO MORTAR', cost: MORTAR_TEAM_COST };
+        }
+      }
+      if (!this.economy.canAfford(MORTAR_TEAM_COST)) {
+        return { ok: false, reason: `NEED ${MORTAR_TEAM_COST}G`, cost: MORTAR_TEAM_COST };
+      }
+      return { ok: true, reason: '', cost: MORTAR_TEAM_COST };
     }
     if (tool === 'FOXHOLE') {
       if (this.wave < 2) return { ok: false, reason: 'UNLOCKS AT WAVE 02', cost: ZS_COSTS.FOXHOLE };
@@ -2457,7 +2945,7 @@ export class ZombieSurvivalManager {
     }
     if (tool === 'BARBED_WIRE') {
       const { lenPx, lengthM, cost } = this.calculateBarbedWireCost(x, y, x2, y2);
-      if (this.wave < 2) return { ok: false, reason: 'UNLOCKS AT WAVE 02', cost, lengthM };
+      if (this.wave < BARBED_WIRE_UNLOCK_WAVE) return { ok: false, reason: `UNLOCKS AT WAVE 0${BARBED_WIRE_UNLOCK_WAVE}`, cost, lengthM };
       if (lenPx < 10) return { ok: false, reason: 'DRAG TO DRAW WIRE', cost: ZS_COSTS.BARBED_WIRE_10M, lengthM: 0 };
       if (lengthM > 40) return { ok: false, reason: 'MAX 40M PER SEGMENT', cost, lengthM };
 
@@ -2499,7 +2987,43 @@ export class ZombieSurvivalManager {
       if (!this.economy.canAfford(cost)) return { ok: false, reason: `NEED ${cost}G`, cost, lengthM };
       return { ok: true, reason: '', cost, lengthM };
     }
+    if (tool === 'MINEFIELD') {
+      const { lenPx, lengthM, points, count, cost } = this.computeMinefieldPoints(x, y, x2, y2);
+      if (this.wave < MINE_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${MINE_UNLOCK_WAVE}`, cost: 0, count: 0, lengthM: 0, points: [] };
+      }
+      if (lenPx < 10 || count <= 0) {
+        return { ok: false, reason: 'DRAG TO LAY MINES', cost: 0, count: 0, lengthM: 0, points: [] };
+      }
+      if (count > 30) {
+        return { ok: false, reason: 'MAX 30 MINES PER LINE', cost, count, lengthM, points };
+      }
+      const W = CONFIG.WORLD.WIDTH;
+      const H = CONFIG.WORLD.HEIGHT;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (pt.x < 30 || pt.x > W - 30 || pt.y < 30 || pt.y > H - 30) {
+          return { ok: false, reason: 'OUT OF BOUNDS', cost, count, lengthM, points };
+        }
+        if (this._isPointBlockedByObstacle(pt.x, pt.y, 10, [])) {
+          return { ok: false, reason: 'BLOCKED BY OBSTACLE', cost, count, lengthM, points };
+        }
+        for (const m of this.mines) {
+          if (!m.triggered && Math.hypot(m.x - pt.x, m.y - pt.y) < 20) {
+            return { ok: false, reason: 'OVERLAPS EXISTING MINE', cost, count, lengthM, points };
+          }
+        }
+      }
+      if (!this.economy.canAfford(cost)) {
+        const short = Math.max(1, cost - this.economy.gold);
+        return { ok: false, reason: `NEED ${cost}G (SHORT ${short}G)`, cost, count, lengthM, points };
+      }
+      return { ok: true, reason: '', cost, count, lengthM, points };
+    }
     if (tool === 'WATCHTOWER') {
+      if (this.wave < WATCHTOWER_UNLOCK_WAVE) {
+        return { ok: false, reason: `UNLOCKS AT WAVE 0${WATCHTOWER_UNLOCK_WAVE}`, cost: WATCHTOWER_COST };
+      }
       if (this.watchtowers.filter((w) => !w.destroyed).length >= MAX_WATCHTOWERS) {
         return { ok: false, reason: `WATCHTOWER LIMIT (${MAX_WATCHTOWERS}/${MAX_WATCHTOWERS})`, cost: WATCHTOWER_COST };
       }
@@ -2526,6 +3050,7 @@ export class ZombieSurvivalManager {
       return null;
     }
     const isPpsh = type === 'PPSH';
+    const isFlame = type === 'FLAMETHROWER';
     if (!this.economy.spend(check.cost)) {
       this._notify(`NEED ${check.cost} GOLD`);
       return null;
@@ -2539,25 +3064,103 @@ export class ZombieSurvivalManager {
     sol.wavesSurvived = 0;
     sol.hasSurvivorGrenade = false;
     sol.snowLevel = 0;
-    sol.zsUnitType = isPpsh ? 'PPSH' : 'REGULAR';
-    sol.zsRank = isPpsh ? 'PPSH' : 'RIFLEMAN';
+    sol.zsUnitType = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'REGULAR');
+    sol.zsRank = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH' : 'RIFLEMAN');
+    if (isFlame) sol.moveSpeed = 76;
     sol._zsPromoChecked = false;
     sol.grenadesLeft = SOLDIER_INITIAL_GRENADES;
     sol._zsMode = true;
     sol._zsTrenchSlot = null;
+    sol._isFlaming = false;
+    sol._flamePhase = 0;
+    sol._flameZoneCooldown = 0;
     infantry.push(sol);
     this._trenchAssignDirty = true;
     const afterCounts = this.getDefenderTypeCounts(infantry);
-    if (isPpsh && afterCounts.ppsh >= MAX_PPSH_SOLDIERS) {
+    if (isFlame && afterCounts.flamethrower >= MAX_FLAMETHROWERS) {
+      if (this.buildTool === 'FLAMETHROWER') this.buildTool = null;
+      this._notify(`FLAMETHROWER LIMIT REACHED (${afterCounts.flamethrower}/${MAX_FLAMETHROWERS})`);
+    } else if (isPpsh && afterCounts.ppsh >= MAX_PPSH_SOLDIERS) {
       if (this.buildTool === 'PPSH') this.buildTool = null;
       this._notify(`PPSH-41 LIMIT REACHED (${afterCounts.ppsh}/${MAX_PPSH_SOLDIERS})`);
-    } else if (!isPpsh && afterCounts.regular >= MAX_REGULAR_SOLDIERS) {
+    } else if (!isPpsh && !isFlame && afterCounts.regular >= MAX_REGULAR_SOLDIERS) {
       if (this.buildTool === 'REGULAR') this.buildTool = null;
       this._notify(`RIFLEMAN LIMIT REACHED (${afterCounts.regular}/${MAX_REGULAR_SOLDIERS})`);
     } else {
-      this._notify(`${isPpsh ? 'PPSH-41' : 'REGULAR'} SOLDIER DEPLOYED (-${check.cost}G)`);
+      const label = isFlame ? 'FLAMETHROWER' : (isPpsh ? 'PPSH-41' : 'REGULAR');
+      this._notify(`${label} DEPLOYED (-${check.cost}G)`);
     }
     return sol;
+  }
+
+  placeMortarTeam(x, y, infantry = []) {
+    const chk = this.validatePlacement('MORTAR', x, y, infantry);
+    if (!chk.ok) {
+      this._notify(chk.reason);
+      return null;
+    }
+    if (!this.economy.spend(MORTAR_TEAM_COST)) {
+      this._notify(`NEED ${MORTAR_TEAM_COST} GOLD`);
+      return null;
+    }
+    const mtId = `mt_${this._nextStructId++}`;
+    const solA = new GermanSoldier(this._nextSoldierId++, x - 14, y + 4, -Math.PI / 2, {
+      faction: 'soviet',
+      uniformStyle: 'infantry',
+      weaponId: 'MOSIN_1891_30',
+      combatEnabled: true,
+    });
+    const solB = new GermanSoldier(this._nextSoldierId++, x + 14, y + 4, -Math.PI / 2, {
+      faction: 'soviet',
+      uniformStyle: 'infantry',
+      weaponId: 'MOSIN_1891_30',
+      combatEnabled: true,
+    });
+    for (const [idx, s] of [[0, solA], [1, solB]]) {
+      s.wavesSurvived = 0;
+      s.hasSurvivorGrenade = false;
+      s.snowLevel = 0;
+      s.zsUnitType = 'REGULAR';
+      s.zsRank = idx === 0 ? 'MORTAR GUNNER' : 'MORTAR LOADER';
+      s._zsPromoChecked = true;
+      s.grenadesLeft = 0;
+      s._zsMode = true;
+      s._zsMortarId = mtId;
+      s._zsMortarRole = idx === 0 ? 'GUNNER' : 'LOADER';
+      s._zsMortarInherentCrew = true;
+      s._zsOperatingMortar = true;
+      s._zsMortarStay = true;
+      s._zsMortarSlotOffset = idx === 0 ? { dx: -14, dy: 4 } : { dx: 14, dy: 4 };
+      s._zsMortarAnimPhase = 0;
+      s._zsMortarRecoil = 0;
+      if (idx === 1) {
+        s.usingBackupPistol = true;
+      }
+      infantry.push(s);
+    }
+    const mt = {
+      id: mtId,
+      x,
+      y,
+      angle: -Math.PI / 2,
+      shellsLeft: MORTAR_INITIAL_SHELLS,
+      maxShells: MORTAR_INITIAL_SHELLS,
+      fireCooldown: 0,
+      fireAnimTimer: 0,
+      state: 'READY',
+      statusText: 'READY',
+      isReplacementCrew: false,
+      accuracyMultiplier: 1.0,
+      crewIds: [solA.id, solB.id],
+      destroyed: false,
+    };
+    this.mortarTeams.push(mt);
+    const activeCount = this.mortarTeams.filter((m) => !m.destroyed).length;
+    if (activeCount >= MAX_MORTAR_TEAMS && this.buildTool === 'MORTAR') {
+      this.buildTool = null;
+    }
+    this._notify(`MORTAR TEAM DEPLOYED (${activeCount}/${MAX_MORTAR_TEAMS}) (-${MORTAR_TEAM_COST}G)`);
+    return mt;
   }
 
   placeFoxhole(x, y) {
@@ -2871,6 +3474,97 @@ export class ZombieSurvivalManager {
     const x2 = x + Math.cos(angle) * half;
     const y2 = y + Math.sin(angle) * half;
     return this.placeBarbedWireLine(x1, y1, x2, y2);
+  }
+
+  computeMinefieldPoints(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenPx = Math.hypot(dx, dy);
+    const lengthM = Math.round(lenPx / ZS_PX_PER_METER);
+    if (lenPx < 10) {
+      return { lenPx, lengthM: 0, points: [], count: 0, cost: 0 };
+    }
+    const ux = dx / lenPx;
+    const uy = dy / lenPx;
+    const steps = Math.floor(lenPx / MINE_SPACING_PX);
+    const points = [];
+    for (let i = 0; i <= steps; i++) {
+      points.push({
+        x: x1 + ux * i * MINE_SPACING_PX,
+        y: y1 + uy * i * MINE_SPACING_PX,
+      });
+    }
+    const count = points.length;
+    return { lenPx, lengthM, points, count, cost: count * MINE_COST };
+  }
+
+  placeMinefieldLine(x1, y1, x2, y2) {
+    const chk = this.validatePlacement('MINEFIELD', x1, y1, [], x2, y2);
+    if (!chk.ok) {
+      if (chk.reason) this._notify(chk.reason);
+      return null;
+    }
+    if (!this.economy.spend(chk.cost)) {
+      const short = Math.max(1, chk.cost - this.economy.gold);
+      this._notify(`NEED ${chk.cost}G (SHORT ${short}G)`);
+      return null;
+    }
+    const created = [];
+    for (const pt of chk.points) {
+      const mine = {
+        id: `mine_${this._nextStructId++}`,
+        x: pt.x,
+        y: pt.y,
+        radius: MINE_TRIGGER_RADIUS_PX,
+        blastRadius: MINE_BLAST_RADIUS_PX,
+        triggered: false,
+      };
+      this.mines.push(mine);
+      created.push(mine);
+    }
+    this._notify(`MINEFIELD LAID: ${created.length} MINES (-${chk.cost}G)`);
+    return created;
+  }
+
+  _updateMines(particles = null, sound = null, camera = null) {
+    if (!this.mines || this.mines.length === 0) return;
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      if (!m || m.triggered) {
+        this.mines.splice(i, 1);
+        continue;
+      }
+      const triggerHits = this.zombies.queryRadius(m.x, m.y, m.radius);
+      let hasAliveTrigger = false;
+      for (let t = 0; t < triggerHits.length; t++) {
+        if (triggerHits[t] && triggerHits[t].alive) {
+          hasAliveTrigger = true;
+          break;
+        }
+      }
+      if (!hasAliveTrigger) continue;
+
+      // Single-use detonation: mark & remove before applying splash damage
+      m.triggered = true;
+      this.mines.splice(i, 1);
+
+      const blastHits = this.zombies.queryRadius(m.x, m.y, m.blastRadius);
+      for (let k = 0; k < blastHits.length; k++) {
+        const z = blastHits[k];
+        if (!z || !z.alive) continue;
+        const dImpact = Math.hypot(z.x - m.x, z.y - m.y);
+        if (dImpact > m.blastRadius) continue;
+        const dmg = computeArtilleryHEDamage(dImpact, m.blastRadius) * MINE_DAMAGE_MULT;
+        z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - m.y, z.x - m.x), 'he');
+      }
+
+      this._stampGroundMark('GRENADE', m.x, m.y, 0);
+      this._spawnFlashGlow(m.x, m.y, 95, 0.30);
+      particles?.spawnSoilExplosion?.(m.x, m.y, 0.95);
+      particles?.spawnSmokeCloud?.(m.x, m.y, 12, 34, 2.8, 0.65, 72);
+      camera?.addShake?.(3.5);
+      sound?.playExplosion?.();
+    }
   }
 
   computeAirSupportParams(startX, startY, endX, endY) {
@@ -3579,11 +4273,12 @@ export class ZombieSurvivalManager {
       : defenders;
     for (const s of resupplyTargets) {
       const magAdd = Math.max(0, (s.weaponCfg?.magCapacity || 5) - (s.magAmmo || 0));
-      const resAdd = Math.max(0, (s.weaponCfg?.reserveDefault || 30) - (s.reserveAmmo || 0));
+      const targetReserve = getEffectiveReserveCapacity(s);
+      const resAdd = Math.max(0, targetReserve - (s.reserveAmmo || 0));
       roundsAdded += magAdd + resAdd;
       if (s.weaponCfg) {
         s.magAmmo = s.weaponCfg.magCapacity;
-        s.reserveAmmo = s.weaponCfg.reserveDefault;
+        s.reserveAmmo = targetReserve;
         s.usingBackupPistol = false;
       }
     }
@@ -3784,7 +4479,7 @@ export class ZombieSurvivalManager {
     let cap = 0;
     for (const s of living) {
       total += (s.magAmmo || 0) + (s.reserveAmmo || 0);
-      cap += (s.weaponCfg?.magCapacity || 5) + (s.weaponCfg?.reserveDefault || 30);
+      cap += (s.weaponCfg?.magCapacity || 5) + getEffectiveReserveCapacity(s);
     }
     return cap > 0 && total / cap < 0.3;
   }
@@ -3818,6 +4513,20 @@ export class ZombieSurvivalManager {
       timer: 4.0,
       duration: 4.0,
     };
+    return true;
+  }
+
+  _startWave7Subwave(subIndex) {
+    const def = WAVE7_SUBWAVES[subIndex - 1];
+    if (!def) return false;
+    this.wave7Subwave = def.subwave;
+    this.wave7BreakTimer = 0;
+    this.wave7SubwaveTarget = def.count;
+    this.wave7SubwaveSpawned = 0;
+    this._spawnBatchTimer = 0.1;
+    if (def.subwave > 1) {
+      this._notify(`WAVE 07 — ${def.label}`, 4.0);
+    }
     return true;
   }
 
@@ -3948,6 +4657,14 @@ export class ZombieSurvivalManager {
     this._spawnBatchTimer = 0.1;
     this.waveState = 'ACTIVE';
     this.artilleryUsesLeft = this.wave >= 5 ? 5 : (this.wave >= 3 ? 2 : 0);
+    if (this.wave === 7) {
+      this._startWave7Subwave(1);
+    } else {
+      this.wave7Subwave = 0;
+      this.wave7BreakTimer = 0;
+      this.wave7SubwaveTarget = 0;
+      this.wave7SubwaveSpawned = 0;
+    }
     if (this.wave === 10) {
       this._startWave10Subwave(1);
     } else {
@@ -4000,6 +4717,10 @@ export class ZombieSurvivalManager {
     if (this.grenadeCooldown > 0) this.grenadeCooldown = Math.max(0, this.grenadeCooldown - dt);
     this._updateAirSupports(dt, particles, sound, camera);
     this._updateKatyushas(dt, particles, sound, camera);
+    this._updateFlamethrowers(dt, infantry, particles);
+    this._updateBurnZones(dt);
+    this._updateMortarTeams(dt, infantry, particles, sound, camera);
+    this._updateMortarShells(dt, particles, sound, camera);
 
     // Update snow weather particles & ground-level wind-blown snow streaks
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
@@ -4041,7 +4762,7 @@ export class ZombieSurvivalManager {
             b.barrageHitZones.set(z.id, b.zoneIndex);
           }
           const dImpact = Math.hypot(z.x - b.x, z.y - b.y);
-          const dmg = Math.max(45, 165 * (1 - dImpact / (ARTILLERY_RADIUS_PX * 1.45)));
+          const dmg = computeArtilleryHEDamage(dImpact, ARTILLERY_RADIUS_PX);
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - b.y, z.x - b.x), 'he');
         }
         this._stampGroundMark('ARTILLERY', b.x, b.y, 0);
@@ -4084,6 +4805,9 @@ export class ZombieSurvivalManager {
         }
       }
     }
+
+    // Update single-use landmines (detonate on zombie contact, 5m HE = 60% Artillery)
+    this._updateMines(particles, sound, camera);
 
     // Throttled trench slot assignment (event-driven + 0.8s fallback; zero per-frame full trench scan)
     this._trenchSyncTimer -= dt;
@@ -4137,8 +4861,32 @@ export class ZombieSurvivalManager {
       return;
     }
 
-    // Wave 10 intermission break between sequential subwaves (no spawning, player can still build/deploy/use skills)
-    if (this.wave === 10 && this.wave10BreakTimer > 0) {
+    // Wave 7 intermission break between sequential subwaves (5s countdown, player can still build/deploy/use skills)
+    if (this.wave === 7 && this.wave7BreakTimer > 0) {
+      this.wave7BreakTimer = Math.max(0, this.wave7BreakTimer - dt);
+      if (this.wave7BreakTimer <= 0) {
+        this._startWave7Subwave(this.wave7Subwave + 1);
+      }
+    } else if (this.wave === 7) {
+      if (this.wave7SubwaveSpawned < this.wave7SubwaveTarget) {
+        this._spawnBatchTimer -= dt;
+        if (this._spawnBatchTimer <= 0) {
+          this._spawnBatchTimer = 0.45;
+          const batchCap = Math.min(20, Math.max(5, Math.ceil(this.wave7SubwaveTarget / 4)));
+          const toSpawn = Math.min(batchCap, this.wave7SubwaveTarget - this.wave7SubwaveSpawned);
+          for (let k = 0; k < toSpawn; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const r = BASE_RADIUS_PX + 1100 + Math.random() * 1450;
+            const zx = Math.max(80, Math.min(CONFIG.WORLD.WIDTH - 80, this.centerX + Math.cos(ang) * r));
+            const zy = Math.max(80, Math.min(CONFIG.WORLD.HEIGHT - 80, this.centerY + Math.sin(ang) * r));
+            const spawned = this.zombies.spawnZombie(zx, zy, ang + Math.PI, this.wave);
+            if (!spawned) break;
+            this.wave7SubwaveSpawned += 1;
+            this.waveSpawned += 1;
+          }
+        }
+      }
+    } else if (this.wave === 10 && this.wave10BreakTimer > 0) {
       this.wave10BreakTimer = Math.max(0, this.wave10BreakTimer - dt);
       if (this.wave10BreakTimer <= 0) {
         this._startWave10Subwave(this.wave10Subwave + 1);
@@ -4219,6 +4967,18 @@ export class ZombieSurvivalManager {
       }
     }
 
+    // Wave 7 sequential subwave completion -> 5s dark countdown before next subwave
+    if (
+      this.wave === 7 &&
+      this.wave7BreakTimer <= 0 &&
+      this.wave7Subwave < WAVE7_SUBWAVES.length &&
+      this.wave7SubwaveSpawned >= this.wave7SubwaveTarget &&
+      this.zombies.activeZombies.length === 0
+    ) {
+      this.wave7BreakTimer = 5.0;
+      return;
+    }
+
     // Wave 10 sequential subwave completion -> 5s break before next subwave (or Wave 10 final victory)
     if (
       this.wave === 10 &&
@@ -4233,12 +4993,17 @@ export class ZombieSurvivalManager {
     }
 
     // Check Wave Victory
-    const waveReadyToComplete = this.wave === 10
-      ? (this.wave10Subwave === 5 &&
-         this.wave10BreakTimer <= 0 &&
-         this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+    const waveReadyToComplete = this.wave === 7
+      ? (this.wave7Subwave === WAVE7_SUBWAVES.length &&
+         this.wave7BreakTimer <= 0 &&
+         this.wave7SubwaveSpawned >= this.wave7SubwaveTarget &&
          this.zombies.activeZombies.length === 0)
-      : (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0);
+      : (this.wave === 10
+          ? (this.wave10Subwave === 5 &&
+             this.wave10BreakTimer <= 0 &&
+             this.wave10SubwaveSpawned >= this.wave10SubwaveTarget &&
+             this.zombies.activeZombies.length === 0)
+          : (this.waveSpawned >= this.waveTargetZombies && this.zombies.activeZombies.length === 0));
     if (waveReadyToComplete) {
       // Increment survival counter for living defenders & promote eligible Riflemen (3+ waves -> Veteran -> 15% Sniper) and PPSh-41 (15% DP-27)
       let sniperPromotedThisWave = 0;
@@ -4257,8 +5022,12 @@ export class ZombieSurvivalManager {
               s.zsRank = 'SNIPER';
               sniperPromotedThisWave += 1;
             }
+            const baseReserve = s.weaponCfg?.reserveDefault || 30;
+            const bonusRounds = Math.round(baseReserve * (PROMOTED_RESERVE_AMMO_MULT - 1));
+            s.reserveAmmo = Math.min(getEffectiveReserveCapacity(s), (s.reserveAmmo || 0) + bonusRounds);
+            if ((s.magAmmo || 0) > 0 || (s.reserveAmmo || 0) > 0) s.usingBackupPistol = false;
           } else if (s.zsUnitType === 'PPSH' && !s._zsPromoChecked) {
-            // 15% DP-27 Machine Gunner promotion applies ONLY to PPSh-41 gunners, checked once per soldier
+            // 35% DP-27 Machine Gunner promotion applies ONLY to PPSh-41 gunners, checked once per soldier
             s._zsPromoChecked = true;
             const dpRoll = s._zsPromoRollOverride !== undefined ? s._zsPromoRollOverride : Math.random();
             if (dpRoll < DP27_PROMOTION_CHANCE) {
@@ -4266,7 +5035,7 @@ export class ZombieSurvivalManager {
               s.zsRank = 'DP27';
               s.weaponCfg = RIFLE_WEAPONS.DP_27;
               s.magAmmo = RIFLE_WEAPONS.DP_27.magCapacity;
-              s.reserveAmmo = RIFLE_WEAPONS.DP_27.reserveDefault;
+              s.reserveAmmo = getEffectiveReserveCapacity(s);
               s.usingBackupPistol = false;
               s._combatTarget = null;
               s._combatTimer = 0;
@@ -4483,6 +5252,31 @@ export class ZombieSurvivalManager {
         ctx.fill();
         if (clamped >= half) break;
       }
+      ctx.restore();
+    }
+
+    // 5a-2. Active Anti-Personnel Landmines (single-use HE traps)
+    for (let i = 0; i < this.mines.length; i++) {
+      const m = this.mines[i];
+      if (!m || m.triggered) continue;
+      if (viewBounds && (m.x + 16 < viewBounds.minX || m.x - 16 > viewBounds.maxX || m.y + 16 < viewBounds.minY || m.y - 16 > viewBounds.maxY)) continue;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.fillStyle = 'rgba(12, 16, 20, 0.38)';
+      ctx.beginPath();
+      ctx.arc(1.5, 1.5, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3f4a36';
+      ctx.strokeStyle = '#1b2017';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#d99b38';
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -4921,6 +5715,93 @@ export class ZombieSurvivalManager {
       }
     }
 
+    // 7g. Flamethrower scorch marks (visual only) & active 5s Ground Burn Zones
+    for (let i = 0; i < this.scorchMarks.length; i++) {
+      const sm = this.scorchMarks[i];
+      ctx.save();
+      ctx.translate(sm.x, sm.y);
+      ctx.rotate(sm.rot);
+      ctx.fillStyle = 'rgba(22, 18, 15, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sm.radius, sm.radius * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (let i = 0; i < this.burnZones.length; i++) {
+      const bz = this.burnZones[i];
+      const lifeRatio = Math.max(0, Math.min(1, bz.timer / bz.maxTimer));
+      ctx.save();
+      ctx.fillStyle = `rgba(34, 22, 14, ${(0.48 * lifeRatio).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(bz.x, bz.y, bz.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let t = 0; t < 4; t++) {
+        const a = bz.phase * 0.6 + t * 1.57;
+        const fx = bz.x + Math.cos(a) * (bz.radius * 0.35);
+        const fy = bz.y + Math.sin(a) * (bz.radius * 0.35);
+        const fr = (11 + Math.sin(bz.phase + t) * 4) * lifeRatio;
+        ctx.fillStyle = t % 2 === 0 ? `rgba(255, 148, 36, ${(0.55 * lifeRatio).toFixed(2)})` : `rgba(255, 218, 92, ${(0.45 * lifeRatio).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 7h. 82mm Mortar Team Emplacements & Parabolic Mortar Shells
+    for (let i = 0; i < this.mortarTeams.length; i++) {
+      const mt = this.mortarTeams[i];
+      if (!mt || mt.destroyed) continue;
+      ctx.save();
+      ctx.translate(mt.x, mt.y);
+      // Baseplate & bipod
+      ctx.fillStyle = 'rgba(14, 18, 24, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(2, 3, 14, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#384038';
+      ctx.strokeStyle = '#181c18';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Mortar tube angled toward target
+      ctx.save();
+      ctx.rotate(mt.angle);
+      ctx.strokeStyle = '#4f584d';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      ctx.lineTo(14 - (mt.fireAnimTimer > 0 ? 3 : 0), 0);
+      ctx.stroke();
+      ctx.restore();
+      // Status badge (TARGET TOO CLOSE / shells left)
+      const label = mt.statusText === 'TARGET TOO CLOSE' ? 'TARGET TOO CLOSE' : `MORTAR ${mt.shellsLeft}/${mt.maxShells}`;
+      ctx.font = '700 9px monospace';
+      const lw = ctx.measureText(label).width + 8;
+      ctx.fillStyle = mt.statusText === 'TARGET TOO CLOSE' ? 'rgba(155, 32, 26, 0.92)' : 'rgba(14, 20, 26, 0.86)';
+      ctx.fillRect(-lw * 0.5, -24, lw, 13);
+      ctx.fillStyle = mt.statusText === 'TARGET TOO CLOSE' ? '#ffd2cc' : '#f5c842';
+      ctx.fillText(label, -lw * 0.5 + 4, -14);
+      ctx.restore();
+    }
+    for (let i = 0; i < this.activeMortarShells.length; i++) {
+      const sh = this.activeMortarShells[i];
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 16, 20, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sh.x, sh.y, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d4a64a';
+      ctx.beginPath();
+      ctx.arc(sh.x, sh.y - sh.z, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 8. Live Ghost Placement / Artillery / Air Support / Katyusha Preview
     if (this.buildTool && mouseWorld) {
       ctx.save();
@@ -5066,6 +5947,23 @@ export class ZombieSurvivalManager {
         ctx.fillStyle = '#3a1a08';
         ctx.font = '700 11px monospace';
         ctx.fillText('ARTILLERY TARGET (10M)', ax + 22, ay - 18);
+      } else if (this.buildTool === 'MORTAR') {
+        const chk = this.validatePlacement('MORTAR', mouseWorld.x, mouseWorld.y, infantry);
+        ctx.strokeStyle = chk.ok ? 'rgba(64, 185, 110, 0.9)' : 'rgba(224, 88, 78, 0.9)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(mouseWorld.x, mouseWorld.y, 16, 0, Math.PI * 2);
+        ctx.stroke();
+        // 20m Dead Zone indicator ring
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(240, 110, 98, 0.55)';
+        ctx.beginPath();
+        ctx.arc(mouseWorld.x, mouseWorld.y, MORTAR_MIN_RANGE_PX, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = chk.ok ? '#13261a' : '#2a1212';
+        ctx.font = '700 11px monospace';
+        ctx.fillText(chk.ok ? `MORTAR TEAM (${chk.cost}G)` : chk.reason, mouseWorld.x + 18, mouseWorld.y - 10);
       } else if (this.buildTool === 'TRENCH' && this.trenchDragStart) {
         const chk = this.validatePlacement('TRENCH', this.trenchDragStart.x, this.trenchDragStart.y, infantry, mouseWorld.x, mouseWorld.y);
         ctx.strokeStyle = chk.ok ? 'rgba(64, 185, 110, 0.88)' : 'rgba(224, 88, 78, 0.88)';
@@ -5134,6 +6032,53 @@ export class ZombieSurvivalManager {
             mouseWorld.x + 14,
             mouseWorld.y - 12
           );
+        }
+      } else if (this.buildTool === 'MINEFIELD') {
+        if (this.mineDragStart) {
+          const sx = this.mineDragStart.x;
+          const sy = this.mineDragStart.y;
+          const chk = this.validatePlacement('MINEFIELD', sx, sy, infantry, mouseWorld.x, mouseWorld.y);
+          ctx.save();
+          ctx.strokeStyle = chk.ok ? 'rgba(230, 184, 106, 0.85)' : 'rgba(224, 88, 78, 0.90)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(mouseWorld.x, mouseWorld.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (const pt of chk.points) {
+            ctx.fillStyle = chk.ok ? 'rgba(230, 184, 106, 0.14)' : 'rgba(224, 88, 78, 0.14)';
+            ctx.strokeStyle = chk.ok ? 'rgba(230, 184, 106, 0.45)' : 'rgba(224, 88, 78, 0.45)';
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, MINE_BLAST_RADIUS_PX, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = chk.ok ? '#f5c842' : '#ff6b6b';
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.fillStyle = chk.ok ? '#13261a' : '#7a1919';
+          ctx.font = '700 12px monospace';
+          ctx.fillText(
+            `${chk.count} MINES • ${chk.cost}G${chk.ok ? '' : ' (' + chk.reason + ')'}`,
+            mouseWorld.x + 14,
+            mouseWorld.y - 12
+          );
+        } else {
+          ctx.strokeStyle = 'rgba(230, 184, 106, 0.92)';
+          ctx.fillStyle = 'rgba(230, 184, 106, 0.22)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(mouseWorld.x, mouseWorld.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#13261a';
+          ctx.font = '700 11px monospace';
+          ctx.fillText('DRAG TO LAY MINES (120G / 7M)', mouseWorld.x + 14, mouseWorld.y - 10);
         }
       } else if (this.buildTool === 'WATCHTOWER') {
         const chk = this.validatePlacement('WATCHTOWER', mouseWorld.x, mouseWorld.y, infantry);
@@ -5488,6 +6433,16 @@ export class ZombieSurvivalManager {
       ppshAlive: counts.ppsh,
       ppshMax: MAX_PPSH_SOLDIERS,
       dp27Alive: counts.dp27,
+      flamethrowerAlive: counts.flamethrower,
+      flamethrowerMax: MAX_FLAMETHROWERS,
+      flamethrowerUnlocked: this.wave >= FLAMETHROWER_UNLOCK_WAVE,
+      minefieldUnlocked: this.wave >= MINE_UNLOCK_WAVE,
+      barbedWireUnlocked: this.wave >= BARBED_WIRE_UNLOCK_WAVE,
+      watchtowerUnlocked: this.wave >= WATCHTOWER_UNLOCK_WAVE,
+      mortarCount: this.mortarTeams.filter((m) => !m.destroyed).length,
+      mortarMax: MAX_MORTAR_TEAMS,
+      mortarUnlocked: this.wave >= MORTAR_UNLOCK_WAVE,
+      mortarTooCloseCount: this.mortarTeams.filter((m) => !m.destroyed && m.statusText === 'TARGET TOO CLOSE').length,
       watchtowersCount: activeTowers.length,
       watchtowersMax: MAX_WATCHTOWERS,
       selectedWatchtower: selectedTowerObj
@@ -5525,6 +6480,15 @@ export class ZombieSurvivalManager {
       lowAmmo: this.hasLowAmmo(infantry),
       noticeText: this.noticeText,
       specialWaveBanner: this.specialWaveBanner ? { ...this.specialWaveBanner } : null,
+      subwaveBreak: (this.wave === 7 && this.wave7BreakTimer > 0)
+        ? {
+            wave: 7,
+            nextSubwave: this.wave7Subwave + 1,
+            totalSubwaves: WAVE7_SUBWAVES.length,
+            nextCount: WAVE7_SUBWAVES[this.wave7Subwave]?.count || 0,
+            timer: this.wave7BreakTimer,
+          }
+        : null,
       wave10Subwave: this.wave === 10 ? this.wave10Subwave : 0,
       wave10BreakTimer: this.wave10BreakTimer,
       showDeployZone: this.showDeployZone,

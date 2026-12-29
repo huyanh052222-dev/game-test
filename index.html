@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>T-34-85 Top-Down Tank Simulator</title>
-  <link rel="stylesheet" href="./style.css?v=65" />
+  <title>IRON WINTER: 1944 — Steel Front Tactical &amp; Armored Simulator</title>
+  <link rel="stylesheet" href="./style.css?v=68" />
 </head>
 <body class="menu-active">
   <canvas id="game-canvas"></canvas>
@@ -673,6 +673,15 @@
       </div>
     </div>
 
+    <!-- Wave 7 Subwave Intermission Dark Countdown Overlay (non-blocking) -->
+    <div class="zs-subwave-countdown hidden" id="zs-subwave-countdown" aria-live="polite">
+      <div class="zs-subwave-countdown-box">
+        <div class="zs-subwave-kicker" id="zs-subwave-kicker">WAVE 07 • CHUẨN BỊ ĐỢT TIẾP THEO</div>
+        <div class="zs-subwave-timer" id="zs-subwave-timer">5</div>
+        <div class="zs-subwave-sub" id="zs-subwave-sub">ĐỢT 2/4 • 30 ENHANCED HEAVY</div>
+      </div>
+    </div>
+
     <!-- Top-Left Battlefield Stats Cluster beside Minimap (KILLS & SOLDIERS LOST only) -->
     <div class="zs-minimap-stats hidden" id="zs-minimap-stats" aria-label="Battlefield Casualties">
       <div class="zs-stat-item">
@@ -708,25 +717,16 @@
         <button type="button" class="zs-sidebar-toggle" id="zs-sidebar-toggle" title="Collapse/Expand">▼</button>
       </div>
       <div class="zs-sidebar-body">
-        <div class="zs-side-block zs-tip-wrap" data-zs-info="ARTILLERY">
+        <div class="zs-side-block zs-tip-wrap" id="zs-artillery-block" data-zs-info="ARTILLERY" style="position: relative;">
+          <button type="button" class="zs-art-upg-badge hidden" id="zs-btn-artillery-upg-badge" aria-label="Artillery Upgrade">
+            <span class="zs-art-upg-icon" aria-hidden="true">↑?</span>
+            <span class="zs-art-upg-mini-tip">Update?</span>
+          </button>
           <div class="zs-side-title"><span>ARTILLERY (10M)</span><span id="zs-artillery-status" style="color:#f5c842;">W3+</span></div>
           <div class="zs-side-art">
             <img src="./assets/deploy/artillery.svg" alt="Artillery Barrage" width="100" height="36" />
           </div>
           <button type="button" class="engine-btn state-idle" id="zs-btn-artillery" style="width:100%;padding:3px 6px;font-size:10px;">CALL ARTILLERY</button>
-        </div>
-
-        <div class="zs-side-block zs-tip-wrap" id="zs-artillery-upgrade-block" data-zs-info="ARTILLERY_UPGRADE">
-          <div class="zs-side-title"><span>ARTILLERY UPGRADE</span><span id="zs-artillery-upgrade-status" style="color:#f5c842;">1000G</span></div>
-          <div class="zs-side-art">
-            <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
-              <rect width="100" height="36" fill="#101820"/>
-              <circle cx="50" cy="12" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
-              <circle cx="42" cy="24" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
-              <circle cx="58" cy="24" r="8" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.3" stroke-dasharray="3 2"/>
-            </svg>
-          </div>
-          <button type="button" class="engine-btn state-idle" id="zs-btn-artillery-upgrade" style="width:100%;padding:3px 6px;font-size:9.5px;">UPGRADE (1000G)</button>
         </div>
 
         <div class="zs-side-block zs-tip-wrap" id="zs-katyusha-block" data-zs-info="KATYUSHA">
@@ -745,7 +745,7 @@
           <button type="button" class="engine-btn state-idle" id="zs-btn-katyusha" style="width:100%;padding:3px 6px;font-size:10px;">KATYUSHA</button>
         </div>
 
-        <div class="zs-side-block zs-tip-wrap" data-zs-info="AIR_SUPPORT">
+        <div class="zs-side-block zs-tip-wrap" id="zs-air-support-block" data-zs-info="AIR_SUPPORT">
           <div class="zs-side-title"><span>AIR SUPPORT (5M×2)</span><span id="zs-air-support-status" style="color:#ff9c66;">W5+</span></div>
           <div class="zs-side-art">
             <svg viewBox="0 0 100 36" width="100" height="36" aria-hidden="true">
@@ -770,26 +770,66 @@
           <button type="button" class="engine-btn state-idle" id="zs-btn-resupply" style="width:100%;padding:3px 6px;font-size:9.5px;">SUPPLY DROP (120G)</button>
         </div>
 
-        <div class="zs-side-block zs-tip-wrap" data-zs-info="GRENADE">
-          <div class="zs-side-title"><span>GRENADE SKILL</span><strong id="zs-grenade-count" style="color:#e08b5c;">2/3</strong></div>
-          <div class="zs-side-art">
-            <img src="./assets/deploy/grenade.svg" alt="Grenade Skill" width="100" height="34" />
-          </div>
-          <div class="zs-side-meta"><span id="zs-grenade-skill-status">LOCKED (W3+)</span><span>20% • 12S CD</span></div>
-        </div>
-
         <button type="button" class="engine-btn state-running" id="zs-btn-toggle-zone" style="width:100%;padding:3px 6px;font-size:9.5px;">ZONE 15M: ON</button>
       </div>
     </aside>
 
+    <!-- Artillery Upgrade Modal (opened via corner ↑? badge on Artillery block from Wave 5+) -->
+    <div class="zs-art-upg-modal hidden" id="zs-artillery-upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="zs-art-upg-modal-title">
+      <div class="zs-art-upg-dialog">
+        <div class="zs-art-upg-header">
+          <div>
+            <div class="zs-art-upg-kicker">WAVE 05+ FIRE SUPPORT UPGRADE</div>
+            <h3 id="zs-art-upg-modal-title">ARTILLERY UPGRADE — TRI-BARRAGE</h3>
+          </div>
+          <button type="button" class="zs-art-upg-close" id="zs-btn-art-upg-close" aria-label="Close">✕</button>
+        </div>
+        <div class="zs-art-upg-body">
+          <div class="zs-art-upg-preview">
+            <svg viewBox="0 0 140 84" width="140" height="84" aria-hidden="true">
+              <rect width="140" height="84" rx="4" fill="#0d141b"/>
+              <circle cx="70" cy="27" r="20" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.8" stroke-dasharray="4 3"/>
+              <circle cx="52" cy="54" r="20" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.8" stroke-dasharray="4 3"/>
+              <circle cx="88" cy="54" r="20" fill="rgba(245,200,66,0.18)" stroke="#f5c842" stroke-width="1.8" stroke-dasharray="4 3"/>
+              <circle cx="70" cy="27" r="2.2" fill="#ff7359"/>
+              <circle cx="52" cy="54" r="2.2" fill="#ff7359"/>
+              <circle cx="88" cy="54" r="2.2" fill="#ff7359"/>
+            </svg>
+            <div class="zs-art-upg-price-tag" id="zs-art-upg-price-tag">1,000 GOLD • ONE-TIME</div>
+          </div>
+          <div class="zs-art-upg-details">
+            <div class="zs-art-upg-row">
+              <strong>Effect:</strong> Expands every Artillery Barrage from 1 circle to <span>3 overlapping triangular 10m blast zones</span>.
+            </div>
+            <div class="zs-art-upg-row">
+              <strong>Damage Rule:</strong> Deals 45–165 HE damage per zone; overlapping zones do <span>not</span> stack duplicate damage on the same zombie.
+            </div>
+            <div class="zs-art-upg-row">
+              <strong>Supply &amp; Cooldown:</strong> Keeps 10s cooldown and Wave 5–10 salvo supply (5 salvos/wave). Permanent for the entire run.
+            </div>
+            <div class="zs-art-upg-gold-line">
+              YOUR GOLD: <strong id="zs-art-upg-modal-gold">0</strong>
+            </div>
+          </div>
+        </div>
+        <div class="zs-art-upg-footer">
+          <button type="button" class="engine-btn state-idle" id="zs-btn-art-upg-cancel">CLOSE</button>
+          <button type="button" class="engine-btn state-running" id="zs-btn-art-upg-confirm">UPGRADE (1,000G)</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Christmas Zombie Survival Main Bottom HUD (4 groups ONLY: GOLD, ZOMBIES, SQUAD, Deploy Cards) -->
-    <section class="hud-panel hidden" id="hud-zombie-panel" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 27; width: min(675px, 95vw); padding: 7px 10px; background: rgba(14, 20, 26, 0.93); border-color: rgba(155, 200, 232, 0.45); pointer-events: auto;" aria-label="Zombie Survival Controls">
+    <section class="hud-panel hidden" id="hud-zombie-panel" style="position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 27; width: min(880px, 95vw); padding: 7px 10px; background: rgba(14, 20, 26, 0.93); border-color: rgba(155, 200, 232, 0.45); pointer-events: auto;" aria-label="Zombie Survival Controls">
       <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 11.5px;">
         <span style="color: #b9e0ff; font-weight: 800;">WAVE: <strong id="zs-wave">01/10</strong></span>
         <span style="color: #f5c842; font-weight: 800;">GOLD: <strong id="zs-gold">20</strong></span>
         <span style="color: #e6eef5;">ZOMBIES: <strong id="zs-zombies-rem" style="color:#ff9c8a;">10</strong></span>
         <span style="color: #e6eef5;">SQUAD: <strong id="zs-squad">1 / 3</strong></span>
-        <button type="button" class="engine-btn state-running" id="zs-btn-wave" style="padding: 3px 12px; font-size: 10px;">START WAVE</button>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <button type="button" class="engine-btn state-idle" id="zs-btn-speed" title="Tua nhanh thời gian (1X / 2X / 3X / 5X / 10X)" style="padding: 3px 10px; font-size: 10px; min-width: 48px;">1X</button>
+          <button type="button" class="engine-btn state-running" id="zs-btn-wave" style="padding: 3px 12px; font-size: 10px;">START WAVE</button>
+        </div>
       </div>
       <div class="zs-card-strip" id="zs-card-strip">
         <div class="zs-deploy-card zs-tip-wrap" id="zs-card-reg" data-zs-info="REGULAR">
@@ -812,16 +852,6 @@
             <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-ppsh">DEPLOY</button>
           </div>
         </div>
-        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-foxhole" data-zs-info="FOXHOLE">
-          <div class="zs-card-art">
-            <img src="./assets/deploy/foxhole.svg" alt="Foxhole" width="100" height="46" />
-            <span class="zs-card-cost-pill">5G</span>
-          </div>
-          <div class="zs-card-body">
-            <div class="zs-card-title">FOXHOLE</div>
-            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-foxhole">SELECT</button>
-          </div>
-        </div>
         <div class="zs-deploy-card zs-tip-wrap" id="zs-card-trench" data-zs-info="TRENCH">
           <div class="zs-card-art">
             <img src="./assets/deploy/trench.svg" alt="Trench" width="100" height="46" />
@@ -842,6 +872,25 @@
             <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-wire">SELECT</button>
           </div>
         </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-minefield" data-zs-info="MINEFIELD">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <line x1="12" y1="23" x2="88" y2="23" stroke="#8596a6" stroke-width="1.3" stroke-dasharray="3 3"/>
+              <circle cx="24" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="50" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="76" cy="23" r="7" fill="#46523d" stroke="#d99b38" stroke-width="1.3"/>
+              <circle cx="24" cy="23" r="2.1" fill="#f5c842"/>
+              <circle cx="50" cy="23" r="2.1" fill="#f5c842"/>
+              <circle cx="76" cy="23" r="2.1" fill="#f5c842"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-minefield">W5+</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">MINEFIELD (120G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-minefield">SELECT</button>
+          </div>
+        </div>
         <div class="zs-deploy-card zs-tip-wrap" id="zs-card-watchtower" data-zs-info="WATCHTOWER">
           <div class="zs-card-art">
             <img src="./assets/deploy/watchtower.svg" alt="Combat Watchtower" width="100" height="46" />
@@ -851,6 +900,39 @@
             <div class="zs-card-title">WATCHTOWER</div>
             <div style="font-size:8.5px;color:#b8d4ea;line-height:1.15;margin-bottom:2px;">300HP • 2R(1200m) + 1P(500m)</div>
             <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-watchtower">SELECT</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-flamethrower" data-zs-info="FLAMETHROWER">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <rect x="20" y="14" width="12" height="18" rx="2" fill="#465442" stroke="#222" stroke-width="1"/>
+              <path d="M32 23 Q44 30 50 22" fill="none" stroke="#1e2226" stroke-width="2"/>
+              <line x1="46" y1="22" x2="64" y2="20" stroke="#30363c" stroke-width="3.5" stroke-linecap="round"/>
+              <polygon points="64,19 94,10 92,30 64,21" fill="#ff8426" opacity="0.85"/>
+              <polygon points="64,20 84,15 83,25" fill="#ffe680"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-flamethrower">0/5</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">FLAME (150G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-flamethrower">DEPLOY</button>
+          </div>
+        </div>
+        <div class="zs-deploy-card zs-tip-wrap" id="zs-card-mortar" data-zs-info="MORTAR">
+          <div class="zs-card-art">
+            <svg viewBox="0 0 100 46" width="100" height="46" aria-hidden="true">
+              <rect width="100" height="46" fill="#131920"/>
+              <ellipse cx="48" cy="36" rx="14" ry="4" fill="#3a423a"/>
+              <line x1="46" y1="35" x2="64" y2="12" stroke="#626d5e" stroke-width="6" stroke-linecap="round"/>
+              <line x1="56" y1="22" x2="54" y2="35" stroke="#454d43" stroke-width="2.5"/>
+              <circle cx="72" cy="8" r="2.5" fill="#f5c842"/>
+            </svg>
+            <span class="zs-card-cost-pill" id="zs-card-badge-mortar">0/3</span>
+          </div>
+          <div class="zs-card-body">
+            <div class="zs-card-title">MORTAR (1100G)</div>
+            <button type="button" class="engine-btn state-idle zs-card-btn" id="zs-btn-mortar">DEPLOY</button>
           </div>
         </div>
       </div>

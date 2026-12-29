@@ -1249,7 +1249,7 @@ export class GermanSoldier {
     if (this._recoilKick > 0) {
       this._recoilKick = Math.max(0, this._recoilKick - dt * 12);
     }
-    if (this._zsCarryingCrate || this._zsClimbing) {
+    if (this._zsCarryingCrate || this._zsClimbing || this.zsUnitType === 'FLAMETHROWER' || this._zsOperatingMortar || this._zsMortarMoving) {
       return;
     }
 
@@ -2912,7 +2912,7 @@ export class GermanSoldier {
       this.aiState === AI_STATE.RETREATING ||
       Boolean(this.moveTarget)
     );
-    const isCrouched = this.combatCapable && !this._zsLogisticsGoal && (this.aiState === AI_STATE.CROUCHING || this.aiState === AI_STATE.RELOADING || (this.inTrench && this.aiState !== AI_STATE.FIRING));
+    const isCrouched = this.combatCapable && !this._zsLogisticsGoal && (this._zsOperatingMortar || this.aiState === AI_STATE.CROUCHING || this.aiState === AI_STATE.RELOADING || (this.inTrench && this.aiState !== AI_STATE.FIRING));
     const strideAmp = (this.aiState === AI_STATE.RUNNING || this._movementState === 'Running') ? 5.0 : 4.2;
     const stride = isMovingAI ? Math.sin(this._movePhase) * strideAmp : 0;
     const crouchShift = isCrouched ? -1.4 : 0;
@@ -3026,9 +3026,13 @@ export class GermanSoldier {
       ctx.fill();
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    const shGrad = ctx.createRadialGradient(lerp(-1, -2, f), lerp(1.5, 1.0, f), 2.5, lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(12.0, 17.5, f));
+    shGrad.addColorStop(0, 'rgba(10, 14, 20, 0.38)');
+    shGrad.addColorStop(0.6, 'rgba(12, 16, 22, 0.16)');
+    shGrad.addColorStop(1, 'rgba(12, 16, 22, 0)');
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(10.0, 16.5, f), lerp(10.8, 9.0, f), 0, 0, Math.PI * 2);
+    ctx.ellipse(lerp(-1, -2, f), lerp(1.5, 1.0, f), lerp(12.0, 17.5, f), lerp(12.5, 10.5, f), 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. Legs & Jackboots (drawn below torso)
@@ -3040,9 +3044,28 @@ export class GermanSoldier {
       this._drawWeapon(ctx, rifleButt, rifleFore, rifleMuzzle);
     }
 
-    // 4. Anatomical Feldgrau Torso + Sniper Greatcoat / DP-27 Machine Gunner Padded Winter Coat
+    // 4. Anatomical Feldgrau Torso + Sniper Greatcoat / DP-27 / Flamethrower Fuel Tank Backpack
     this._drawTorso(ctx, torsoOx, torsoOy, f, breathe);
-    if (this.zsRank === 'SNIPER' && f < 0.35) {
+    if (this.zsUnitType === 'FLAMETHROWER' && f < 0.55) {
+      // Twin pressurized fuel canisters backpack + brass manifold on back
+      ctx.fillStyle = '#3d493a';
+      ctx.strokeStyle = '#181c16';
+      ctx.lineWidth = 1.0;
+      ctx.fillRect(-10.8 + torsoOx, -6.4 + torsoOy, 5.4, 5.6);
+      ctx.strokeRect(-10.8 + torsoOx, -6.4 + torsoOy, 5.4, 5.6);
+      ctx.fillRect(-10.8 + torsoOx, 0.8 + torsoOy, 5.4, 5.6);
+      ctx.strokeRect(-10.8 + torsoOx, 0.8 + torsoOy, 5.4, 5.6);
+      ctx.fillStyle = '#b83228';
+      ctx.fillRect(-9.2 + torsoOx, -5.8 + torsoOy, 1.8, 4.4);
+      ctx.fillRect(-9.2 + torsoOx, 1.4 + torsoOy, 1.8, 4.4);
+      // Fuel hose curving from backpack to flamethrower grip
+      ctx.strokeStyle = '#1e2124';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-7.0 + torsoOx, 4.5 + torsoOy);
+      ctx.quadraticCurveTo(-1.0 + torsoOx, 9.2 + torsoOy, rHand.x - 1, rHand.y + 1);
+      ctx.stroke();
+    } else if (this.zsRank === 'SNIPER' && f < 0.35) {
       // Distinctive WWII Sniper winter overcoat / mantle to distinguish from Rifleman & Veteran
       ctx.fillStyle = '#334032';
       ctx.strokeStyle = '#1b241a';
@@ -3066,6 +3089,15 @@ export class GermanSoldier {
       lHand = { x: 14.2 + torsoOx, y: -5.4 + torsoOy };
       rElbow = { x: 8.2 + torsoOx, y: 7.8 + torsoOy };
       rHand = { x: 14.2 + torsoOx, y: 5.4 + torsoOy };
+    } else if (this._zsOperatingMortar && f < 0.35) {
+      // Mortar Crew operating pose: crouched bracing/loading shell or ducking on recoil
+      const mRecoil = this._zsMortarRecoil || 0;
+      const mPhase = this._zsMortarAnimPhase || 0;
+      const reachShift = this._zsMortarRole === 'LOADER' ? Math.sin(mPhase) * 2.4 : 0;
+      lElbow = { x: 6.2 + torsoOx - mRecoil * 2.2, y: -6.8 + torsoOy };
+      lHand = { x: 11.4 + torsoOx + reachShift - mRecoil * 2.5, y: -3.2 + torsoOy };
+      rElbow = { x: 5.4 + torsoOx - mRecoil * 2.2, y: 6.8 + torsoOy };
+      rHand = { x: 10.6 + torsoOx + reachShift - mRecoil * 2.5, y: 3.2 + torsoOy };
     } else if (this.usingBackupPistol && !this._zsCarryingCrate && f < 0.35) {
       // Backup Pistol pose: right arm extended forward gripping pistol
       rElbow = { x: 5.4 + torsoOx, y: 5.2 + torsoOy };
@@ -3078,9 +3110,45 @@ export class GermanSoldier {
     this._drawArm(ctx, lShoulder, lElbow, lHand);
     this._drawArm(ctx, rShoulder, rElbow, rHand);
 
-    // 6. Held weapon when standing/hit/early fall (hidden while carrying supply crate; draws pistol when out of primary ammo)
-    if (!this._zsCarryingCrate && !this._rifle.active && f <= 0.35) {
-      if (this.usingBackupPistol) {
+    // 6. Held weapon when standing/hit/early fall (hidden while carrying supply crate or operating mortar)
+    if (!this._zsCarryingCrate && !this._zsOperatingMortar && !this._rifle.active && f <= 0.35) {
+      if (this.zsUnitType === 'FLAMETHROWER') {
+        // ROKS-style Flamethrower lance + igniter nozzle + multi-layer flame jet
+        ctx.strokeStyle = '#25292e';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rHand.x - 3, rHand.y);
+        ctx.lineTo(rifleMuzzle.x + 2, rifleMuzzle.y + 1.5);
+        ctx.stroke();
+        ctx.fillStyle = '#d47e2a';
+        ctx.beginPath();
+        ctx.arc(rifleMuzzle.x + 2.5, rifleMuzzle.y + 1.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (this.alive && this._isFlaming) {
+          const jx = rifleMuzzle.x + 3;
+          const jy = rifleMuzzle.y + 1.5;
+          const pulse = 0.88 + Math.sin((this._flamePhase || 0) * 18) * 0.12;
+          const jetLen = 408 * pulse;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const fGrad = ctx.createLinearGradient(jx, jy, jx + jetLen, jy);
+          fGrad.addColorStop(0, 'rgba(255, 250, 200, 0.95)');
+          fGrad.addColorStop(0.28, 'rgba(255, 168, 46, 0.85)');
+          fGrad.addColorStop(0.72, 'rgba(235, 74, 22, 0.55)');
+          fGrad.addColorStop(1, 'rgba(180, 38, 12, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.moveTo(jx, jy - 2.5);
+          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy - 22 * pulse, jx + jetLen, jy - 36 * pulse);
+          ctx.lineTo(jx + jetLen, jy + 36 * pulse);
+          ctx.quadraticCurveTo(jx + jetLen * 0.5, jy + 22 * pulse, jx, jy + 2.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (this.usingBackupPistol) {
         // Compact dark-steel TT-33 / Nagant backup pistol
         ctx.fillStyle = '#25292d';
         ctx.strokeStyle = '#0f1214';
@@ -3286,17 +3354,23 @@ export class GermanSoldier {
     const shHalf = lerp(8.8, 6.8, fallT);
     const waistHalf = lerp(6.0, 5.4, fallT);
 
-    // Shaped shoulder-to-waist uniform
-    const tunicColor = isTanker
-      ? (isSoviet ? '#34392f' : '#202226')
-      : (isSoviet ? '#6f6b47' : '#576352');
+    // Shaped shoulder-to-waist uniform with directional shading (reduces flat vector look)
+    const tunicGrad = ctx.createLinearGradient(lenBack, -shHalf, lenFront, shHalf);
+    if (isTanker) {
+      tunicGrad.addColorStop(0, isSoviet ? '#444a3d' : '#2c2f34');
+      tunicGrad.addColorStop(1, isSoviet ? '#242820' : '#14161a');
+    } else {
+      tunicGrad.addColorStop(0, isSoviet ? '#807b54' : '#65735f');
+      tunicGrad.addColorStop(0.55, isSoviet ? '#686443' : '#505c4b');
+      tunicGrad.addColorStop(1, isSoviet ? '#48452e' : '#374033');
+    }
     const foldColor = isTanker
       ? (isSoviet ? '#272b23' : '#16181b')
-      : (isSoviet ? '#575336' : '#434d3f');
+      : (isSoviet ? '#4d4930' : '#3b4537');
 
-    ctx.fillStyle = tunicColor;
-    ctx.strokeStyle = '#181c16';
-    ctx.lineWidth = 1.05;
+    ctx.fillStyle = tunicGrad;
+    ctx.strokeStyle = 'rgba(20, 24, 18, 0.72)';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
     ctx.moveTo(lenBack, -waistHalf);
     ctx.lineTo(lerp(0.5, 2.5, fallT), -shHalf);
@@ -3725,9 +3799,13 @@ export class GermanSoldier {
     }
 
     if (isSoviet) {
-      // Soviet SSh-40 steel helmet (rounded olive-green dome)
-      ctx.fillStyle = '#4e5838';
-      ctx.strokeStyle = '#1c2114';
+      // Soviet SSh-40 steel helmet with radial dome shading & subtle metallic rim glint
+      const sGrad = ctx.createRadialGradient(-1.2, -1.2, 0.8, 0, 0, 5.6);
+      sGrad.addColorStop(0, '#66734b');
+      sGrad.addColorStop(0.65, '#4b5536');
+      sGrad.addColorStop(1, '#2b321e');
+      ctx.fillStyle = sGrad;
+      ctx.strokeStyle = 'rgba(24, 28, 18, 0.78)';
       ctx.lineWidth = 1.0;
       ctx.beginPath();
       ctx.ellipse(0, 0, 5.2, 4.9, 0, 0, Math.PI * 2);

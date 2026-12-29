@@ -48,6 +48,21 @@ export class Camera {
     return b;
   }
 
+  clampViewportInsideWorld(viewportWidth = 1280, viewportHeight = 720) {
+    const worldW = CONFIG.WORLD.WIDTH;
+    const worldH = CONFIG.WORLD.HEIGHT;
+    const z = Math.max(0.45, this.zoom || 1.0);
+    const halfViewW = Math.max(0, (Number(viewportWidth) || 0) / (2 * z));
+    const halfViewH = Math.max(0, (Number(viewportHeight) || 0) / (2 * z));
+    const minX = halfViewW * 2 >= worldW ? worldW * 0.5 : halfViewW;
+    const maxX = halfViewW * 2 >= worldW ? worldW * 0.5 : worldW - halfViewW;
+    const minY = halfViewH * 2 >= worldH ? worldH * 0.5 : halfViewH;
+    const maxY = halfViewH * 2 >= worldH ? worldH * 0.5 : worldH - halfViewH;
+    this.x = Math.max(minX, Math.min(maxX, this.x));
+    this.y = Math.max(minY, Math.min(maxY, this.y));
+    return { minX, maxX, minY, maxY, worldW, worldH };
+  }
+
   updateSpectator(input, dt, viewportWidth = 1280, viewportHeight = 720) {
     let dirX = 0;
     let dirY = 0;
