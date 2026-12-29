@@ -3228,6 +3228,8 @@ export class ZombieSurvivalManager {
           targetY: bestTarget.y,
           speed: 780,
           spin: 0,
+          trail: [{ x: muzzleX, y: muzzleY, age: 0, maxAge: 0.45 }],
+          smokeTimer: 0,
         });
         particles?.spawnSmokeCloud?.(muzzleX, muzzleY, 5, 16, 1.8, 0.35, 85);
         sound?.playCannon?.();
@@ -3368,10 +3370,10 @@ export class ZombieSurvivalManager {
           const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_GIFT_BLAST_RADIUS_PX) * CHRISTMAS_GIFT_DAMAGE_MULT;
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - gb.y, z.x - gb.x), 'he');
         }
-        this._stampGroundMark('ARTILLERY', gb.x, gb.y, 0);
-        this._spawnFlashGlow(gb.x, gb.y, 155, 0.45);
-        particles?.spawnSoilExplosion?.(gb.x, gb.y, 1.25);
-        particles?.spawnSmokeCloud?.(gb.x, gb.y, 16, 46, 3.8, 0.72, 70);
+        this._stampGroundMark('ARTILLERY', gb.x, gb.y, 0, 3.0);
+        this._spawnFlashGlow(gb.x, gb.y, 190, 0.50);
+        particles?.spawnSoilExplosion?.(gb.x, gb.y, 1.85);
+        particles?.spawnSmokeCloud?.(gb.x, gb.y, 26, 75, 4.6, 0.85, 58);
         camera?.addShake?.(5.8);
         sound?.playExplosion?.();
       }
@@ -3390,6 +3392,19 @@ export class ZombieSurvivalManager {
       const dist = Math.hypot(dx, dy);
       const step = cc.speed * dt;
       cc.spin += dt * 14;
+      if (cc.trail) {
+        for (let t = cc.trail.length - 1; t >= 0; t--) {
+          cc.trail[t].age += dt;
+          if (cc.trail[t].age >= cc.trail[t].maxAge) cc.trail.splice(t, 1);
+        }
+        cc.trail.push({ x: cc.x, y: cc.y, age: 0, maxAge: 0.45 });
+        if (cc.trail.length > 26) cc.trail.shift();
+      }
+      cc.smokeTimer = (cc.smokeTimer || 0) - dt;
+      if (cc.smokeTimer <= 0) {
+        cc.smokeTimer = 0.025;
+        particles?.spawnSmokeCloud?.(cc.x, cc.y, 3, 12, 1.6, 0.42, 95);
+      }
       if (dist <= step + 8) {
         this.activeCandyCanes.splice(i, 1);
         const ix = cc.targetX;
@@ -3403,10 +3418,10 @@ export class ZombieSurvivalManager {
           const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_CANDY_BLAST_RADIUS_PX);
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - iy, z.x - ix), 'he');
         }
-        this._stampGroundMark('ARTILLERY', ix, iy, 0);
-        this._spawnFlashGlow(ix, iy, 135, 0.42);
-        particles?.spawnSoilExplosion?.(ix, iy, 1.1);
-        particles?.spawnSmokeCloud?.(ix, iy, 14, 40, 3.4, 0.7, 65);
+        this._stampGroundMark('GRENADE', ix, iy, 0, 2.0);
+        this._spawnFlashGlow(ix, iy, 155, 0.45);
+        particles?.spawnSoilExplosion?.(ix, iy, 1.35);
+        particles?.spawnSmokeCloud?.(ix, iy, 18, 52, 3.8, 0.78, 58);
         camera?.addShake?.(4.5);
         sound?.playExplosion?.();
       } else {
@@ -4057,8 +4072,8 @@ export class ZombieSurvivalManager {
     }
   }
 
-  _stampGroundMark(kind, x, y, angle = 0) {
-    this.groundMarks.push({ kind, x, y, angle });
+  _stampGroundMark(kind, x, y, angle = 0, markScale = 1.0) {
+    this.groundMarks.push({ kind, x, y, angle, markScale });
     if (this.groundMarks.length > 800) {
       this.groundMarks.shift();
     }
@@ -4074,7 +4089,7 @@ export class ZombieSurvivalManager {
     gctx.save();
     gctx.translate(gx, gy);
     if (kind === 'ARTILLERY') {
-      const r = 22 * scale;
+      const r = 22 * scale * markScale;
       gctx.rotate((x * 0.13 + y * 0.07) % (Math.PI * 2));
       const grad = gctx.createRadialGradient(0, 0, r * 0.18, 0, 0, r * 1.4);
       grad.addColorStop(0, 'rgba(22, 18, 15, 0.92)');
@@ -4090,7 +4105,7 @@ export class ZombieSurvivalManager {
       gctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
       gctx.fill();
     } else if (kind === 'GRENADE') {
-      const r = 12.5 * scale;
+      const r = 12.5 * scale * markScale;
       const grad = gctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.25);
       grad.addColorStop(0, 'rgba(24, 20, 18, 0.88)');
       grad.addColorStop(0.55, 'rgba(56, 46, 38, 0.65)');
@@ -6134,9 +6149,35 @@ export class ZombieSurvivalManager {
       ctx.restore();
     }
 
-    // 7j. Christmas Candy-Cannon Projectiles (glowing candy canes with golden aura)
+    // 7j. Christmas Candy-Cannon Projectiles (glowing candy canes with golden aura, long gold trail & grey smoke)
     for (let i = 0; i < this.activeCandyCanes.length; i++) {
       const cc = this.activeCandyCanes[i];
+      if (cc.trail && cc.trail.length > 1) {
+        ctx.save();
+        for (let t = 0; t < cc.trail.length; t++) {
+          const pt = cc.trail[t];
+          const life = Math.max(0, 1 - pt.age / pt.maxAge);
+          // Thick billowing grey RPG-7 smoke trail
+          ctx.fillStyle = `rgba(148, 158, 168, ${(life * 0.42).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4 + (1 - life) * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Long radiant golden exhaust trail
+        ctx.lineCap = 'round';
+        for (let t = 1; t < cc.trail.length; t++) {
+          const p0 = cc.trail[t - 1];
+          const p1 = cc.trail[t];
+          const life = Math.max(0, 1 - p1.age / p1.maxAge);
+          ctx.strokeStyle = `rgba(255, 224, 92, ${(life * 0.85).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.2, life * 6.5);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(cc.x, cc.y);
       // Radiant golden aura
