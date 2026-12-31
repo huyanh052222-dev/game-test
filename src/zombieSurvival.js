@@ -81,6 +81,9 @@ export const CHRISTMAS_CANDY_RANGE_M = 500;
 export const CHRISTMAS_CANDY_RANGE_PX = CHRISTMAS_CANDY_RANGE_M * 4; // 2000px (matches ZS_COMBAT_PX_PER_M = 4)
 export const CHRISTMAS_CANDY_FIRE_INTERVAL = 4.0;
 export const CHRISTMAS_CANDY_BLAST_RADIUS_PX = ARTILLERY_RADIUS_PX; // 140px (10m)
+export const CHRISTMAS_VOLLEY_CHANCE = 0.25;
+export const CHRISTMAS_VOLLEY_COUNT = 5;
+export const CHRISTMAS_VOLLEY_DAMAGE_MULT = 2.0;
 export const CHRISTMAS_REINDEER_CHANCE = 0.05;
 export const CHRISTMAS_REINDEER_COUNT = 5;
 export const CHRISTMAS_REINDEER_CONE_HALF_ANG = 0.55;
@@ -3239,18 +3242,66 @@ export class ZombieSurvivalManager {
         s._zsCandyCooldown = CHRISTMAS_CANDY_FIRE_INTERVAL;
         const muzzleX = s.x + Math.cos(s.angle) * 20;
         const muzzleY = s.y + Math.sin(s.angle) * 20;
-        this.activeCandyCanes.push({
-          x: muzzleX,
-          y: muzzleY,
-          targetRef: bestTarget,
-          targetX: bestTarget.x,
-          targetY: bestTarget.y,
-          speed: 780,
-          spin: 0,
-          trail: [{ x: muzzleX, y: muzzleY, age: 0, maxAge: 0.45 }],
-          smokeTimer: 0,
-        });
-        particles?.spawnSmokeCloud?.(muzzleX, muzzleY, 5, 16, 1.8, 0.35, 85);
+
+        const volleyRoll = s._zsVolleyRollOverride !== undefined ? s._zsVolleyRollOverride : Math.random();
+        if (volleyRoll < CHRISTMAS_VOLLEY_CHANCE) {
+          // 25% chance: fire 5-round Candy Beam Volley (2x normal damage, seeks 5 random targets in firing direction)
+          const forwardPool = [];
+          const fallbackPool = [];
+          for (let k = 0; k < inRange.length; k++) {
+            const z = inRange[k];
+            if (!z || !z.alive) continue;
+            fallbackPool.push(z);
+            let zDiff = Math.atan2(z.y - s.y, z.x - s.x) - s.angle;
+            while (zDiff > Math.PI) zDiff -= Math.PI * 2;
+            while (zDiff < -Math.PI) zDiff += Math.PI * 2;
+            if (Math.abs(zDiff) <= Math.PI * 0.55) {
+              forwardPool.push(z);
+            }
+          }
+          const pool = forwardPool.length > 0 ? forwardPool : fallbackPool;
+          // Shuffle copy to pick up to 5 random targets in direction
+          const shuffled = pool.slice();
+          for (let k = shuffled.length - 1; k > 0; k--) {
+            const j = Math.floor(Math.random() * (k + 1));
+            const tmp = shuffled[k];
+            shuffled[k] = shuffled[j];
+            shuffled[j] = tmp;
+          }
+          for (let b = 0; b < CHRISTMAS_VOLLEY_COUNT; b++) {
+            const tgt = shuffled[b % shuffled.length] || bestTarget;
+            this.activeCandyCanes.push({
+              x: muzzleX,
+              y: muzzleY,
+              targetRef: tgt,
+              targetX: tgt.x,
+              targetY: tgt.y,
+              speed: 860,
+              spin: b * 0.8,
+              damageMult: CHRISTMAS_VOLLEY_DAMAGE_MULT,
+              isVolley: true,
+              trail: [{ x: muzzleX, y: muzzleY, age: 0, maxAge: 0.50 }],
+              smokeTimer: 0,
+            });
+          }
+          particles?.spawnSmokeCloud?.(muzzleX, muzzleY, 12, 32, 2.8, 0.55, 85);
+          this._notify('HO HO HO! 5-BEAM CANDY VOLLEY (2X DMG)!', 2.8);
+        } else {
+          this.activeCandyCanes.push({
+            x: muzzleX,
+            y: muzzleY,
+            targetRef: bestTarget,
+            targetX: bestTarget.x,
+            targetY: bestTarget.y,
+            speed: 780,
+            spin: 0,
+            damageMult: 1.0,
+            isVolley: false,
+            trail: [{ x: muzzleX, y: muzzleY, age: 0, maxAge: 0.45 }],
+            smokeTimer: 0,
+          });
+          particles?.spawnSmokeCloud?.(muzzleX, muzzleY, 5, 16, 1.8, 0.35, 85);
+        }
         sound?.playCannon?.();
 
         const reindeerRoll = s._zsReindeerRollOverride !== undefined ? s._zsReindeerRollOverride : Math.random();
@@ -3434,7 +3485,7 @@ export class ZombieSurvivalManager {
           if (!z || !z.alive) continue;
           const dImpact = Math.hypot(z.x - ix, z.y - iy);
           if (dImpact > CHRISTMAS_CANDY_BLAST_RADIUS_PX) continue;
-          const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_CANDY_BLAST_RADIUS_PX);
+          const dmg = computeArtilleryHEDamage(dImpact, CHRISTMAS_CANDY_BLAST_RADIUS_PX) * (cc.damageMult || 1.0);
           z.takeDamage(dmg, particles, z.x, z.y, Math.atan2(z.y - iy, z.x - ix), 'he');
         }
         this._stampGroundMark('GRENADE', ix, iy, 0, 2.0);
@@ -4729,18 +4780,22 @@ export class ZombieSurvivalManager {
       return;
     }
 
-    // 3. Ground Logistics: Require >= 3 living soldiers to carry crate back to central rally point
+    // 3. Ground Logistics: Require >= 3 living non-mortar soldiers to carry crate back to central rally point
     if (ad.state === AIRDROP_STATE.LANDED || ad.state === AIRDROP_STATE.TRANSPORTING) {
+      const isCarrierEligible = (s) =>
+        Boolean(s && s.alive && !s._zsOperatingMortar && !s._zsMortarId && !s._zsMortarInherentCrew && !s._zsMortarMoving);
       const aliveById = new Map();
-      for (const s of defenders) aliveById.set(s.id, s);
+      for (const s of defenders) {
+        if (isCarrierEligible(s)) aliveById.set(s.id, s);
+      }
 
-      // Keep still-living assigned carriers
+      // Keep still-living eligible assigned carriers
       ad.carrierIds = ad.carrierIds.filter((id) => aliveById.has(id));
 
-      // Recruit nearest available defenders up to 3
+      // Recruit nearest available non-mortar defenders up to 3
       if (ad.carrierIds.length < AIRDROP_MIN_CARRIERS) {
         const available = defenders
-          .filter((s) => !ad.carrierIds.includes(s.id))
+          .filter((s) => isCarrierEligible(s) && !ad.carrierIds.includes(s.id))
           .sort((a, b) => Math.hypot(a.x - cr.x, a.y - cr.y) - Math.hypot(b.x - cr.x, b.y - cr.y));
         while (ad.carrierIds.length < AIRDROP_MIN_CARRIERS && available.length > 0) {
           ad.carrierIds.push(available.shift().id);
@@ -6190,8 +6245,8 @@ export class ZombieSurvivalManager {
           const p0 = cc.trail[t - 1];
           const p1 = cc.trail[t];
           const life = Math.max(0, 1 - p1.age / p1.maxAge);
-          ctx.strokeStyle = `rgba(255, 224, 92, ${(life * 0.85).toFixed(2)})`;
-          ctx.lineWidth = Math.max(1.2, life * 6.5);
+          ctx.strokeStyle = cc.isVolley ? `rgba(255, 236, 110, ${(life * 0.95).toFixed(2)})` : `rgba(255, 224, 92, ${(life * 0.85).toFixed(2)})`;
+          ctx.lineWidth = Math.max(1.2, life * (cc.isVolley ? 8.5 : 6.5));
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
@@ -6202,13 +6257,14 @@ export class ZombieSurvivalManager {
       ctx.save();
       ctx.translate(cc.x, cc.y);
       // Radiant golden aura
-      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      const auraR = cc.isVolley ? 28 : 22;
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, auraR);
       aura.addColorStop(0, 'rgba(255, 238, 128, 0.92)');
       aura.addColorStop(0.45, 'rgba(245, 200, 66, 0.52)');
       aura.addColorStop(1, 'rgba(245, 200, 66, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
       ctx.fill();
       // Spinning red & white striped Candy Cane
       ctx.rotate(cc.spin);
