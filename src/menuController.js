@@ -3,6 +3,7 @@
  * Handles Main Menu, Intro Carousel UI, Campaign flow, Simulation flow,
  * Settings, About, Game Over, and Campaign Victory screens.
  */
+import { isChristmasSeason } from './config.js';
 import {
   MENU_SCREEN,
   CAMPAIGN_FACTIONS,
@@ -459,7 +460,8 @@ export class MenuController {
             <span class="pc-btn-label">CUSTOM BATTLE</span>
             <span class="pc-btn-sub">TRẬN ĐÁNH GIẢ LẬP</span>
           </button>
-          <button type="button" class="pc-menu-btn christmas-zombie-btn" data-action="start-zombie-survival">
+          ${isChristmasSeason()
+            ? `<button type="button" class="pc-menu-btn christmas-zombie-btn" data-action="start-zombie-survival">
             <span class="pc-xmas-snow-cap" aria-hidden="true">
               <svg viewBox="0 0 420 18" preserveAspectRatio="none">
                 <path d="M0,0 L420,0 L420,8 C402,13 388,5 368,9 C344,14 326,4 298,8 C270,13 248,6 222,10 C196,15 174,5 148,9 C120,14 96,6 68,10 C42,14 20,6 0,9 Z" fill="#f2f8ff"/>
@@ -469,7 +471,12 @@ export class MenuController {
             <span class="pc-btn-idx">05</span>
             <span class="pc-btn-label"><span class="pc-xmas-icon" aria-hidden="true">❄</span>CHRISTMAS ZOMBIE SURVIVAL</span>
             <span class="pc-btn-sub">SINH TỒN GIÁNG SINH (10 WAVES)</span>
-          </button>
+          </button>`
+            : `<button type="button" class="pc-menu-btn" data-action="start-zombie-survival">
+            <span class="pc-btn-idx">05</span>
+            <span class="pc-btn-label">ZOMBIE SURVIVAL</span>
+            <span class="pc-btn-sub">SINH TỒN ZOMBIE (10 WAVES)</span>
+          </button>`}
           <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SETTINGS}">
             <span class="pc-btn-idx">06</span>
             <span class="pc-btn-label">SETTINGS</span>

@@ -7,7 +7,7 @@
  * - Wave 2+ fortifications, Wave 5+ 50m artillery support, 3-wave survivor grenade skill & snow-helmet marks
  * - Progressive Christmas weather (overcast -> heavy snow -> blizzard)
  */
-import { CONFIG } from './config.js';
+import { CONFIG, isChristmasSeason } from './config.js';
 import { GermanSoldier, SOLDIER_STATE } from './infantry.js?v=70';
 import { RIFLE_WEAPONS } from './combat/projectileData.js?v=64';
 
@@ -2043,11 +2043,18 @@ export class ZombieSurvivalManager {
     const ctx = c.getContext('2d');
     const scale = size / CONFIG.WORLD.WIDTH;
 
-    // 1. Base cold Eastern European winter steppe snow-gray with subtle overcast gradient
+    // 1. Base cold Eastern European winter steppe snow (Dec only) OR normal war-torn earthy ground (Jan–Nov)
+    const isXmas = isChristmasSeason();
     const skyBase = ctx.createLinearGradient(0, 0, size, size);
-    skyBase.addColorStop(0, '#c6d2dc');
-    skyBase.addColorStop(0.5, '#bcc8d2');
-    skyBase.addColorStop(1, '#b4c1cc');
+    if (isXmas) {
+      skyBase.addColorStop(0, '#c6d2dc');
+      skyBase.addColorStop(0.5, '#bcc8d2');
+      skyBase.addColorStop(1, '#b4c1cc');
+    } else {
+      skyBase.addColorStop(0, '#4f4e3a');
+      skyBase.addColorStop(0.5, '#464533');
+      skyBase.addColorStop(1, '#3d3c2c');
+    }
     ctx.fillStyle = skyBase;
     ctx.fillRect(0, 0, size, size);
 
@@ -2068,14 +2075,26 @@ export class ZombieSurvivalManager {
         my,
         mr
       );
-      if (isDepression) {
-        grad.addColorStop(0, 'rgba(122, 138, 152, 0.38)');
-        grad.addColorStop(0.62, 'rgba(154, 168, 182, 0.18)');
-        grad.addColorStop(1, 'rgba(194, 205, 214, 0)');
+      if (isXmas) {
+        if (isDepression) {
+          grad.addColorStop(0, 'rgba(122, 138, 152, 0.38)');
+          grad.addColorStop(0.62, 'rgba(154, 168, 182, 0.18)');
+          grad.addColorStop(1, 'rgba(194, 205, 214, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(246, 251, 255, 0.54)');
+          grad.addColorStop(0.55, 'rgba(222, 232, 240, 0.26)');
+          grad.addColorStop(1, 'rgba(194, 205, 214, 0)');
+        }
       } else {
-        grad.addColorStop(0, 'rgba(246, 251, 255, 0.54)');
-        grad.addColorStop(0.55, 'rgba(222, 232, 240, 0.26)');
-        grad.addColorStop(1, 'rgba(194, 205, 214, 0)');
+        if (isDepression) {
+          grad.addColorStop(0, 'rgba(38, 34, 26, 0.42)');
+          grad.addColorStop(0.62, 'rgba(54, 49, 38, 0.20)');
+          grad.addColorStop(1, 'rgba(70, 69, 51, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(104, 102, 74, 0.42)');
+          grad.addColorStop(0.55, 'rgba(86, 84, 62, 0.22)');
+          grad.addColorStop(1, 'rgba(70, 69, 51, 0)');
+        }
       }
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -3113,7 +3132,7 @@ export class ZombieSurvivalManager {
       this._notify(`${label} DEPLOYED (-${check.cost}G)`);
     }
     sol._zsChristmasChecked = false;
-    if (this.wave >= CHRISTMAS_CANDY_UNLOCK_WAVE && !isFlame) {
+    if (isChristmasSeason() && this.wave >= CHRISTMAS_CANDY_UNLOCK_WAVE && !isFlame) {
       sol._zsChristmasChecked = true;
       const roll = sol._zsChristmasRollOverride !== undefined ? sol._zsChristmasRollOverride : Math.random();
       if (roll < CHRISTMAS_CANDY_CHANCE) {
@@ -3162,7 +3181,7 @@ export class ZombieSurvivalManager {
   }
 
   _rollChristmasCandySoldiers(infantry = []) {
-    if (this.wave < CHRISTMAS_CANDY_UNLOCK_WAVE) return 0;
+    if (!isChristmasSeason() || this.wave < CHRISTMAS_CANDY_UNLOCK_WAVE) return 0;
     this._christmasRolledWave = this.wave;
     if (!Array.isArray(infantry) || infantry.length === 0) return 0;
     let promoted = 0;
@@ -5073,13 +5092,15 @@ export class ZombieSurvivalManager {
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
     const activeFlakes = weatherTier === 0 ? 40 : (weatherTier === 1 ? 105 : 180);
     const windX = weatherTier === 2 ? 0.16 : (weatherTier === 1 ? 0.05 : 0.015);
-    for (let i = 0; i < activeFlakes; i++) {
-      const f = this.snowFlakes[i];
-      f.y += f.speed * (weatherTier === 2 ? 1.5 : 1.0) * dt;
-      f.x += (f.drift + windX) * dt;
-      if (f.y > 1) f.y -= 1;
-      if (f.x > 1) f.x -= 1;
-      if (f.x < 0) f.x += 1;
+    if (isChristmasSeason()) {
+      for (let i = 0; i < activeFlakes; i++) {
+        const f = this.snowFlakes[i];
+        f.y += f.speed * (weatherTier === 2 ? 1.5 : 1.0) * dt;
+        f.x += (f.drift + windX) * dt;
+        if (f.y > 1) f.y -= 1;
+        if (f.x > 1) f.x -= 1;
+        if (f.x < 0) f.x += 1;
+      }
     }
     const streakCount = weatherTier === 0 ? 8 : (weatherTier === 1 ? 16 : this.windStreaks.length);
     const streakSpeedMult = weatherTier === 2 ? 1.8 : (weatherTier === 1 ? 1.15 : 0.55);
@@ -6606,7 +6627,7 @@ export class ZombieSurvivalManager {
   }
 
   renderScreenWeather(ctx, dpr, vw, vh) {
-    if (!this.active) return;
+    if (!this.active || !isChristmasSeason()) return;
     const weatherTier = this.wave <= 2 ? 0 : (this.wave <= 4 ? 1 : 2);
     const activeFlakes = weatherTier === 0 ? 40 : (weatherTier === 1 ? 105 : 180);
 
