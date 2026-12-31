@@ -5,7 +5,7 @@
  * - Player-side Fog-of-War / Line-of-Sight enemy visibility + fading last-known markers
  * - Supports full-map (1x) and player-centered zoom (1.6x, 2.4x) without rotating the map
  */
-import { CONFIG } from './config.js';
+import { CONFIG, isChristmasSeason } from './config.js';
 import { GAME_MODE, SURFACE_TYPE, TREE_STATE } from './environment.js';
 import { SOLDIER_STATE } from './infantry.js';
 
@@ -83,11 +83,19 @@ export class TacticalMinimap {
     ctx.clearRect(0, 0, size, size);
 
     if (environment.mode === GAME_MODE.ZOMBIE_SURVIVAL) {
-      ctx.fillStyle = '#c8d3dc';
-      ctx.fillRect(0, 0, size, size);
-      ctx.fillStyle = 'rgba(240, 247, 253, 0.45)';
-      ctx.fillRect(size * 0.12, size * 0.15, size * 0.35, size * 0.25);
-      ctx.fillRect(size * 0.52, size * 0.58, size * 0.32, size * 0.28);
+      if (isChristmasSeason()) {
+        ctx.fillStyle = '#c8d3dc';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = 'rgba(240, 247, 253, 0.45)';
+        ctx.fillRect(size * 0.12, size * 0.15, size * 0.35, size * 0.25);
+        ctx.fillRect(size * 0.52, size * 0.58, size * 0.32, size * 0.28);
+      } else {
+        ctx.fillStyle = '#464835';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = 'rgba(62, 58, 42, 0.45)';
+        ctx.fillRect(size * 0.12, size * 0.15, size * 0.35, size * 0.25);
+        ctx.fillRect(size * 0.52, size * 0.58, size * 0.32, size * 0.28);
+      }
     } else if (environment.mode === GAME_MODE.FIRING_RANGE) {
       // Base green terrain
       ctx.fillStyle = '#2d3f22';

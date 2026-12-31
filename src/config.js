@@ -3,6 +3,10 @@
  * All physics, weapon, overheat, map, and visual parameters are defined here.
  */
 
+export function isChristmasSeason(now = new Date()) {
+  return now.getMonth() === 11; // December only (0-indexed: 11)
+}
+
 export const CONFIG = {
   // Simulation & World (3x3 Technical Lab Grid)
   WORLD: {

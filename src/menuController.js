@@ -3,6 +3,7 @@
  * Handles Main Menu, Intro Carousel UI, Campaign flow, Simulation flow,
  * Settings, About, Game Over, and Campaign Victory screens.
  */
+import { isChristmasSeason } from './config.js';
 import {
   MENU_SCREEN,
   CAMPAIGN_FACTIONS,
@@ -11,10 +12,29 @@ import {
   CAMPAIGN_MISSIONS,
 } from './menuState.js?v=26';
 
+export function getNewYearCelebrationState(now = new Date()) {
+  const month = now.getMonth(); // 0 = Jan
+  const day = now.getDate();
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+  const isFirstTenDaysOfJan = month === 0 && day >= 1 && day <= 10;
+  const after0001OnJan1 = day > 1 || hours > 0 || minutes >= 1;
+  const active = isFirstTenDaysOfJan && after0001OnJan1;
+  const displayYear = month === 0 ? now.getFullYear() : now.getFullYear() + 1;
+  return { active, displayYear };
+}
+
 const VERSION_CHANGELOG = [
   {
-    ver: '1.1.4ab',
+    ver: '1.1.4ab.hpny',
     latest: true,
+    items: [
+      'Chúc mừng năm mới!',
+      'Hiệu ứng pháo hoa mừng năm mới chạy nền ở chân trang Menu liên tục trong 10 ngày đầu tiên của tháng 1 hằng năm (từ 00:01 ngày 01/01 đến hết 10/01), kèm hiển thị năm mới ở góc trái và "Happy new year!" ở góc phải.',
+    ],
+  },
+  {
+    ver: '1.1.4ab',
     items: [
       'Những người bạn điên rồ của Giáng Sinh từ đâu ra thế?',
       'Lính Noel RPG-7 kẹo gậy thêm 5% cơ hội lôi bộ đàm gọi "Ho Ho Ho!" triệu hồi đàn 5 tuần lộc bay rối loạn vòng cung thả hộp quà bom nổ 10m sát thương gấp 3 lần pháo binh, hố bom 3x/2x kèm khói mù và vệt vàng RPG-7.',
@@ -140,9 +160,14 @@ export class MenuController {
     this.carouselLabelEl = document.getElementById('menu-carousel-label');
     this.carouselBadgeEl = document.getElementById('menu-carousel-badge');
     this.contentEl = document.getElementById('menu-screen-content');
+    this._nyAnimId = null;
+    this._nyRockets = [];
+    this._nySparks = [];
+    this._nySpawnTimer = 0;
 
     this._bindEvents();
     this.render();
+    this._syncNewYearFireworks();
   }
 
   _bindEvents() {
@@ -336,6 +361,12 @@ export class MenuController {
       this.carouselBadgeEl.classList.toggle('hidden', hideBadge);
     }
     this.render();
+    this._syncNewYearFireworks();
+  }
+
+  hide() {
+    this._stopNewYearFireworks();
+    if (this.root) this.root.classList.add('hidden');
   }
 
   showGameOver(reason = 'Xe tăng của bạn đã bị tiêu diệt trong chiến đấu.') {
@@ -389,8 +420,16 @@ export class MenuController {
   }
 
   _renderMainMenu() {
+    const ny = getNewYearCelebrationState();
+    const nyCornersHtml = ny.active
+      ? `
+        <div class="pc-ny-corner-left" aria-label="New Year">${ny.displayYear}</div>
+        <div class="pc-ny-corner-right" aria-label="Happy New Year">Happy new year!</div>
+      `
+      : '';
     return `
-      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> (Phiên bản 1 - beta)</div>
+      <div class="pc-menu-version-tag" aria-label="Game Version">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab.hpny</span> (Phiên bản 1 - beta)</div>
+      ${nyCornersHtml}
       <div class="pc-menu-box pc-main-menu">
         <div class="pc-emblem-row">
           <span class="pc-star">★</span>
@@ -421,7 +460,8 @@ export class MenuController {
             <span class="pc-btn-label">CUSTOM BATTLE</span>
             <span class="pc-btn-sub">TRẬN ĐÁNH GIẢ LẬP</span>
           </button>
-          <button type="button" class="pc-menu-btn christmas-zombie-btn" data-action="start-zombie-survival">
+          ${isChristmasSeason()
+            ? `<button type="button" class="pc-menu-btn christmas-zombie-btn" data-action="start-zombie-survival">
             <span class="pc-xmas-snow-cap" aria-hidden="true">
               <svg viewBox="0 0 420 18" preserveAspectRatio="none">
                 <path d="M0,0 L420,0 L420,8 C402,13 388,5 368,9 C344,14 326,4 298,8 C270,13 248,6 222,10 C196,15 174,5 148,9 C120,14 96,6 68,10 C42,14 20,6 0,9 Z" fill="#f2f8ff"/>
@@ -431,7 +471,12 @@ export class MenuController {
             <span class="pc-btn-idx">05</span>
             <span class="pc-btn-label"><span class="pc-xmas-icon" aria-hidden="true">❄</span>CHRISTMAS ZOMBIE SURVIVAL</span>
             <span class="pc-btn-sub">SINH TỒN GIÁNG SINH (10 WAVES)</span>
-          </button>
+          </button>`
+            : `<button type="button" class="pc-menu-btn" data-action="start-zombie-survival">
+            <span class="pc-btn-idx">05</span>
+            <span class="pc-btn-label">ZOMBIE SURVIVAL</span>
+            <span class="pc-btn-sub">SINH TỒN ZOMBIE (10 WAVES)</span>
+          </button>`}
           <button type="button" class="pc-menu-btn" data-action="goto" data-value="${MENU_SCREEN.SETTINGS}">
             <span class="pc-btn-idx">06</span>
             <span class="pc-btn-label">SETTINGS</span>
@@ -443,7 +488,7 @@ export class MenuController {
             <span class="pc-btn-sub">VỀ CHÚNG TÔI</span>
           </button>
         </nav>
-        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
+        <div class="pc-menu-footer">VER <span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab.hpny</span> • WWII ARMOR, BALLISTICS &amp; INFANTRY ENGINE</div>
       </div>
     `;
   }
@@ -761,7 +806,7 @@ export class MenuController {
               <div class="pc-credits-star">★ ★ ★</div>
               <h1 class="pc-credits-title">IRON WINTER: 1944</h1>
               <div class="pc-credits-sub">WWII ARMORED &amp; TACTICAL COMBAT SIMULATOR</div>
-              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab</span> (Phiên bản 1 - beta)</div>
+              <div class="pc-credits-ver">v.<span class="pc-version-clickable" data-action="open-changelog" role="button" tabindex="0" title="Click để xem lịch sử phiên bản">1.1.4ab.hpny</span> (Phiên bản 1 - beta)</div>
             </div>
 
             <div class="pc-credits-block">
@@ -967,7 +1012,7 @@ export class MenuController {
         <div class="pc-changelog-dialog">
           <div class="pc-changelog-header">
             <div>
-              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.4ab</div>
+              <div class="pc-changelog-kicker">RELEASE HISTORY • 1.1.1a → 1.1.4ab.hpny</div>
               <h2 class="pc-changelog-title">NHẬT KÝ PHIÊN BẢN (VERSION LOG)</h2>
             </div>
             <button type="button" class="pc-changelog-close" id="pc-changelog-close" aria-label="Đóng">✕</button>
@@ -992,6 +1037,134 @@ export class MenuController {
 
   _closeChangelogModal() {
     document.getElementById('pc-changelog-modal')?.classList.add('hidden');
+  }
+
+  _syncNewYearFireworks() {
+    const ny = getNewYearCelebrationState();
+    const isMenuVisible = Boolean(this.root && !this.root.classList.contains('hidden'));
+    const onMainMenu = this.state?.screen === MENU_SCREEN.MAIN_MENU;
+    if (!ny.active || !isMenuVisible || !onMainMenu) {
+      this._stopNewYearFireworks();
+      return;
+    }
+    this._startNewYearFireworks();
+  }
+
+  _startNewYearFireworks() {
+    if (!this.root || typeof document === 'undefined') return;
+    let canvas = document.getElementById('pc-ny-fireworks-canvas');
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.id = 'pc-ny-fireworks-canvas';
+      canvas.className = 'pc-ny-fireworks-canvas';
+      this.root.appendChild(canvas);
+    }
+    canvas.classList.remove('hidden');
+    if (this._nyAnimId) return;
+
+    const COLORS = ['#fde047', '#f97316', '#ef4444', '#38bdf8', '#4ade80', '#e879f9', '#ffffff'];
+    let lastTime = performance.now();
+
+    const step = (now) => {
+      if (!this.root || this.root.classList.contains('hidden') || this.state?.screen !== MENU_SCREEN.MAIN_MENU || !getNewYearCelebrationState().active) {
+        this._stopNewYearFireworks();
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.005, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const w = window.innerWidth || 1280;
+      const h = 230;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, w, h);
+
+      this._nySpawnTimer -= dt;
+      if (this._nySpawnTimer <= 0) {
+        this._nySpawnTimer = 0.28 + Math.random() * 0.35;
+        const burstCount = Math.random() < 0.35 ? 2 : 1;
+        for (let b = 0; b < burstCount; b++) {
+          this._nyRockets.push({
+            x: w * (0.06 + Math.random() * 0.88),
+            y: h - 4,
+            vx: (Math.random() - 0.5) * 70,
+            vy: -(165 + Math.random() * 95),
+            targetY: 32 + Math.random() * 105,
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+          });
+        }
+      }
+
+      // Update rockets
+      for (let i = this._nyRockets.length - 1; i >= 0; i--) {
+        const r = this._nyRockets[i];
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.vy += 90 * dt;
+        ctx.fillStyle = r.color;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (r.y <= r.targetY || r.vy >= -20) {
+          this._nyRockets.splice(i, 1);
+          const count = 26 + Math.floor(Math.random() * 18);
+          const c2 = COLORS[Math.floor(Math.random() * COLORS.length)];
+          for (let k = 0; k < count; k++) {
+            const ang = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+            const spd = 45 + Math.random() * 105;
+            this._nySparks.push({
+              x: r.x,
+              y: r.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              life: 0.9 + Math.random() * 0.65,
+              maxLife: 1.55,
+              color: k % 3 === 0 ? c2 : r.color,
+              size: 1.5 + Math.random() * 1.4,
+            });
+          }
+        }
+      }
+
+      // Update sparks
+      for (let i = this._nySparks.length - 1; i >= 0; i--) {
+        const sp = this._nySparks[i];
+        sp.life -= dt;
+        if (sp.life <= 0) {
+          this._nySparks.splice(i, 1);
+          continue;
+        }
+        sp.vy += 88 * dt;
+        sp.vx *= 0.985;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        const alpha = Math.max(0, Math.min(1, sp.life / sp.maxLife));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      this._nyAnimId = requestAnimationFrame(step);
+    };
+    this._nyAnimId = requestAnimationFrame(step);
+  }
+
+  _stopNewYearFireworks() {
+    if (this._nyAnimId) {
+      cancelAnimationFrame(this._nyAnimId);
+      this._nyAnimId = null;
+    }
+    this._nyRockets.length = 0;
+    this._nySparks.length = 0;
+    document.getElementById('pc-ny-fireworks-canvas')?.classList.add('hidden');
   }
 
   _renderPauseConfirmMain() {
